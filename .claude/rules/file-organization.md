@@ -12,6 +12,7 @@ src/resources/
 │   ├── logics/       ← plural
 │   ├── mocks/        ← plural
 │   ├── models/       ← plural
+│   ├── repositories/ ← plural
 │   ├── schemas/      ← plural
 │   └── services/     ← plural
 ├── discipline/       ← singular
@@ -28,6 +29,7 @@ Subpastas permitidas dentro de um módulo:
 | `logics/` | Hooks + componentes de UI de ações (create, update, disable…) |
 | `mocks/` | Handlers MSW para o recurso |
 | `models/` | Interface `I{Resource}` e classe opcional `{Resource}` |
+| `repositories/` | Acesso ao banco (Drizzle), um arquivo por funcionalidade — ver `resources-repositories.md` |
 | `schemas/` | Schemas Yup compartilhados entre logics |
 | `services/` | Funções de chamada HTTP, uma por endpoint |
 

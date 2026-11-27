@@ -1,13 +1,13 @@
-import { db } from '@/libs/db';
-import { gamePlayers, games } from '@/db/schema';
-import { getCurrentGamePlayer } from '@/libs/gameAuth';
 import { publish } from '@/libs/realtime';
 import { EGameStatus } from '@/resources/game/enums/EGameStatus';
 import { IPendingSwap } from '@/resources/game/models/Swap';
-import { and, eq } from 'drizzle-orm';
+import { getCurrentGamePlayerRepository } from '@/resources/game/repositories/getCurrentGamePlayer';
+import { getGamePlayerBySeatRepository } from '@/resources/game/repositories/getGamePlayerBySeat';
+import { startSwapRepository } from '@/resources/game/repositories/startSwap';
 import { NextResponse } from 'next/server';
+import { reportError } from '@/libs/observability';
+import { TOTAL_SEATS } from '@/src/shared/constants/game';
 
-const TOTAL_SEATS = 4;
 const MIN_QUANTITY = 1;
 const MAX_QUANTITY = 5;
 
@@ -18,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
     const body = await request.json();
     const quantity = Number(body.quantity);
 
-    const { game, room, roomPlayer, gamePlayer } = await getCurrentGamePlayer(gameId);
+    const { game, room, roomPlayer, gamePlayer } = await getCurrentGamePlayerRepository(gameId);
 
     if (!game || !room) {
       return NextResponse.json({ success: false, message: { 'pt-br': 'Partida não encontrada.', 'es-mx': 'Partida no encontrada.', 'en-us': 'Game not found.' }, data: null }, { status: 404 });
@@ -46,10 +46,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
 
     const partnerSeat = (gamePlayer.seat + 2) % TOTAL_SEATS;
 
-    const [partnerPlayer] = await db
-      .select()
-      .from(gamePlayers)
-      .where(and(eq(gamePlayers.game_id, gameId), eq(gamePlayers.seat, partnerSeat)));
+    const partnerPlayer = await getGamePlayerBySeatRepository(gameId, partnerSeat);
 
     if (!partnerPlayer || gamePlayer.discards_remaining < 1 || partnerPlayer.discards_remaining < 1) {
       return NextResponse.json({ success: false, message: { 'pt-br': 'Ambos os parceiros precisam ter ao menos 1 Descarte disponível.', 'es-mx': 'Ambos compañeros deben tener al menos 1 Descarte disponible.', 'en-us': 'Both partners need at least 1 Discard available.' }, data: null }, { status: 422 });
@@ -63,7 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
       partner_cards: null,
     };
 
-    await db.update(games).set({ pending_swap: pendingSwap, last_action_at: new Date() }).where(eq(games.id, gameId));
+    await startSwapRepository(gameId, pendingSwap);
 
     publish(`game:${gameId}`);
 
@@ -73,7 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
       data: null,
     });
   } catch (e) {
-    console.error(e);
+    reportError(e, { source: 'route', route: '/api/games/[gameId]/swap/start', method: 'POST' });
 
     return NextResponse.json({ success: false, message: { 'pt-br': 'Erro ao iniciar a troca.', 'es-mx': 'Error al iniciar el intercambio.', 'en-us': 'Error starting the swap.' }, data: null }, { status: 500 });
   }

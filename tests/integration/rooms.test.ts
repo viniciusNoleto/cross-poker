@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { db } from '@/libs/database';
+import { db } from '@/db/client';
 import { gamePlayers, games, roomPlayers, rooms } from '@/db/schema';
 import { subscribe } from '@/libs/realtimeHub';
 import { Client, invoke, routes, startedGame } from './support/api';

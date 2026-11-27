@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { db } from '@/libs/database';
+import { db } from '@/db/client';
 
 vi.mock('next/headers', async () => {
   const { currentContext } = await import('./request-context');

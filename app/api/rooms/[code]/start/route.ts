@@ -1,12 +1,14 @@
-import { db } from '@/libs/db';
-import { rooms, roomPlayers, roomPlayerPublicColumns, games, gamePlayers } from '@/db/schema';
-import { getCurrentRoomPlayer } from '@/libs/roomAuth';
 import { publish } from '@/libs/realtime';
+import { checkRoomExpiry } from '@/libs/roomExpiry';
+import { isRoomExpired } from '@/resources/room/models/RoomExpiry';
 import { ERoomStatus } from '@/resources/room/enums/ERoomStatus';
-import { EGameStatus } from '@/resources/game/enums/EGameStatus';
 import { buildDeck, shuffle } from '@/resources/game/models/Deck';
-import { eq } from 'drizzle-orm';
+import { getRoomByCodeRepository } from '@/resources/room/repositories/getRoomByCode';
+import { getRoomPlayersRepository } from '@/resources/room/repositories/getRoomPlayers';
+import { getCurrentRoomPlayerRepository } from '@/resources/room/repositories/getCurrentRoomPlayer';
+import { createGameRepository } from '@/resources/game/repositories/createGame';
 import { NextResponse } from 'next/server';
+import { reportError } from '@/libs/observability';
 
 const TOTAL_PLAYERS = 4;
 const INITIAL_HAND_SIZE = 8;
@@ -18,13 +20,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ co
     const { code } = await params;
     const roomCode = code.toUpperCase();
 
-    const [room] = await db.select().from(rooms).where(eq(rooms.code, roomCode));
+    const room = await getRoomByCodeRepository(roomCode);
 
     if (!room) {
       return NextResponse.json({ success: false, message: { 'pt-br': 'Sala não encontrada.', 'es-mx': 'Sala no encontrada.', 'en-us': 'Room not found.' }, data: null }, { status: 404 });
     }
 
-    const you = await getCurrentRoomPlayer(roomCode, room.id);
+    const you = await getCurrentRoomPlayerRepository(roomCode, room.id);
 
     if (!you || !you.is_host) {
       return NextResponse.json({ success: false, message: { 'pt-br': 'Apenas o dono da sala pode iniciar a partida.', 'es-mx': 'Solo el anfitrión puede iniciar la partida.', 'en-us': 'Only the host can start the game.' }, data: null }, { status: 403 });
@@ -34,11 +36,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ co
       return NextResponse.json({ success: false, message: { 'pt-br': 'Esta sala já iniciou a partida.', 'es-mx': 'Esta sala ya inició la partida.', 'en-us': 'This room already started the game.' }, data: null }, { status: 409 });
     }
 
-    const players = await db
-      .select(roomPlayerPublicColumns)
-      .from(roomPlayers)
-      .where(eq(roomPlayers.room_id, room.id))
-      .orderBy(roomPlayers.seat);
+    if (isRoomExpired(room) && (await checkRoomExpiry(roomCode)).closed) {
+      return NextResponse.json({ success: false, message: { 'pt-br': 'Esta sala foi encerrada porque a partida não começou a tempo.', 'es-mx': 'Esta sala fue cerrada porque la partida no comenzó a tiempo.', 'en-us': 'This room was closed because the game did not start in time.' }, data: null }, { status: 410 });
+    }
+
+    const players = await getRoomPlayersRepository(room.id);
 
     if (players.length !== TOTAL_PLAYERS) {
       return NextResponse.json({ success: false, message: { 'pt-br': 'A partida só pode começar com 4 jogadores.', 'es-mx': 'La partida solo puede comenzar con 4 jugadores.', 'en-us': 'The game can only start with 4 players.' }, data: null }, { status: 422 });
@@ -51,33 +53,14 @@ export async function POST(_request: Request, { params }: { params: Promise<{ co
       hands[i % TOTAL_PLAYERS].push(deck.pop()!.id);
     }
 
-    const remainingDeck = deck.map((card) => card.id);
-    const currentSeat = Math.floor(Math.random() * TOTAL_PLAYERS);
-    const now = new Date();
-
-    const [game] = await db.insert(games).values({
-      room_id: room.id,
-      status: EGameStatus.PLAYING,
-      current_seat: currentSeat,
-      deck: remainingDeck,
-      discard: [],
-      meld_pile: [],
-      last_action_at: now,
-      created_at: now,
-    }).returning();
-
-    await db.insert(gamePlayers).values(
-      players.map((player) => ({
-        game_id: game.id,
-        seat: player.seat,
-        hand: hands[player.seat],
-        melds_remaining: INITIAL_MELDS,
-        discards_remaining: INITIAL_DISCARDS,
-        score: 0,
-      })),
-    );
-
-    await db.update(rooms).set({ status: ERoomStatus.PLAYING }).where(eq(rooms.id, room.id));
+    const game = await createGameRepository({
+      roomId: room.id,
+      deck: deck.map((card) => card.id),
+      hands,
+      currentSeat: Math.floor(Math.random() * TOTAL_PLAYERS),
+      initialMelds: INITIAL_MELDS,
+      initialDiscards: INITIAL_DISCARDS,
+    });
 
     publish(`room:${roomCode}`);
 
@@ -87,7 +70,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ co
       data: { game_id: game.id },
     });
   } catch (e) {
-    console.error(e);
+    reportError(e, { source: 'route', route: '/api/rooms/[code]/start', method: 'POST' });
 
     return NextResponse.json({ success: false, message: { 'pt-br': 'Erro ao iniciar a partida.', 'es-mx': 'Error al iniciar la partida.', 'en-us': 'Error starting the game.' }, data: null }, { status: 500 });
   }

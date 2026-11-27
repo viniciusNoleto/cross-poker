@@ -7,6 +7,7 @@ services:
     environment:
       POSTGRES_HOST: cross-poker-postgres
       POSTGRES_PORT: 5432
+      REDIS_URL: redis://cross-poker-redis:6379
     build:
       dockerfile: ./configs/docker/node/Dockerfile.local
     volumes:
@@ -17,6 +18,8 @@ services:
       - cross-poker-network
     depends_on:
       cross-poker-postgres:
+        condition: service_healthy
+      cross-poker-redis:
         condition: service_healthy
 
   cross-poker-postgres:
@@ -39,6 +42,51 @@ services:
       timeout: 5s
       retries: 5
 
+  cross-poker-redis:
+    container_name: cross-poker-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - ${REDIS_HOST_PORT:-6380}:6379
+    networks:
+      - cross-poker-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  cross-poker-grafana:
+    container_name: cross-poker-grafana
+    image: grafana/grafana-oss:12.4.0
+    restart: unless-stopped
+    environment:
+      GF_CP_DB_NAME: ${POSTGRES_DB}
+      GF_CP_DB_USER: ${GRAFANA_DB_USER:-${POSTGRES_USER}}
+      GF_CP_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/cross-poker.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - cross-poker-grafana-data:/var/lib/grafana
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports:
+      - ${GRAFANA_HOST_PORT:-9000}:3000
+    networks:
+      - cross-poker-network
+    depends_on:
+      cross-poker-postgres:
+        condition: service_healthy
+
 networks:
   cross-poker-network:
     name: cross-poker-network
@@ -47,3 +95,5 @@ networks:
 volumes:
   cross-poker-postgres-data:
     name: cross-poker-postgres-data
+  cross-poker-grafana-data:
+    name: cross-poker-grafana-data

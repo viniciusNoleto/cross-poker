@@ -140,6 +140,8 @@ cp .env.example .env   # fill POSTGRES_PASSWORD
 make install           # build, npm install, up, migrations → http://localhost:3000
 ```
 
+Grafana (metrics dashboard) comes up with the rest at http://localhost:3030 (`GRAFANA_HOST_PORT`), with no login locally.
+
 ### Deploy (homolog / production)
 
 `docker-compose.homolog.yml` and `docker-compose.production.yml` run the app (`configs/docker/node/Dockerfile.deploy`, multi-stage `next build` → `next start`) and its Postgres, behind the server's **Nginx Proxy Manager**, which handles the domain and the Let's Encrypt certificate. Neither container publishes a port: the app joins NPM's Docker network, and Postgres stays on the private `cross-poker-network`. Pending Drizzle migrations run automatically every time the app container starts.
@@ -148,11 +150,13 @@ make install           # build, npm install, up, migrations → http://localhost
 2. Set `PROXY_NETWORK` to NPM's network name (`docker network ls`; default `nginx-proxy-manager`).
 3. `make build && make up` (later updates: `git pull && make update-build`, which keeps Postgres running).
 4. In NPM, add a Proxy Host: your domain → scheme `http`, forward hostname `cross-poker-front`, port `3000`; in the SSL tab request a Let's Encrypt certificate and enable *Force SSL*.
+5. Grafana: set `GRAFANA_ROOT_URL` and `GRAFANA_ADMIN_PASSWORD` (required — compose refuses to start without them) and add another NPM Proxy Host: your Grafana domain → `cross-poker-grafana`, port `3000`, with SSL. Login is required (no anonymous access, no sign-up); the admin password from `.env` only applies on the first start.
 
 Notes:
 
 - Real-time sync uses SSE with an **in-memory** pub/sub, so run a **single** app container (no replicas).
 - Responses carry `X-Accel-Buffering: no`, so NPM's nginx does not buffer the SSE streams — no custom NPM config is needed.
+- Grafana reads the game's own Postgres (provisioned datasource + dashboard in `configs/grafana/`); it creates no extra database — its internal state lives in Grafana's embedded SQLite, in the `cross-poker-grafana-data` volume. Optionally point it to a read-only Postgres role (`GRAFANA_DB_USER`/`GRAFANA_DB_PASSWORD`, see `.env.example`).
 - The session cookie gets `Secure` when the request arrived over HTTPS (read from the proxy's `X-Forwarded-Proto`), so serve the app over HTTPS.
 
 ## About the author

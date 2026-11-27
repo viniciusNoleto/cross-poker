@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { db } from '@/libs/database';
+import { db } from '@/db/client';
 import { rooms } from '@/db/schema';
 import { closeStaleGames, startStaleGameSweeper } from '@/libs/staleGames';
 import { publish, subscribe } from '@/libs/realtimeHub';
@@ -101,7 +101,7 @@ describe('closeStaleGames — encerramento por inatividade', () => {
       startStaleGameSweeper();
 
       expect(setIntervalSpy).toHaveBeenCalledTimes(1);
-      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 5 * 60 * 1000);
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 60 * 1000);
 
       await vi.waitFor(async () => expect((await gameRow(gameId)).status).toBe('finished'));
       expect(log).toHaveBeenCalledWith(expect.stringMatching(/1 partida\(s\) encerrada\(s\) por inatividade/));

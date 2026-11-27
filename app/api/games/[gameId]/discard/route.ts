@@ -1,10 +1,12 @@
-import { getCurrentGamePlayer } from '@/libs/gameAuth';
 import { publish } from '@/libs/realtime';
-import { drawSourceError, resolveActionWithDraw } from '@/libs/actionDraw';
+import { getCurrentGamePlayerRepository } from '@/resources/game/repositories/getCurrentGamePlayer';
+import { resolveActionWithDrawRepository } from '@/resources/game/repositories/resolveActionWithDraw';
+import { drawSourceError } from '@/resources/game/models/Draw';
 import { EGameStatus } from '@/resources/game/enums/EGameStatus';
 import { EActionType } from '@/resources/game/enums/EActionType';
 import { EDrawSource } from '@/resources/game/enums/EDrawSource';
 import { NextResponse } from 'next/server';
+import { reportError } from '@/libs/observability';
 
 export async function POST(request: Request, { params }: { params: Promise<{ gameId: string }> }) {
   try {
@@ -14,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
     const cards: string[] = Array.isArray(body?.cards) ? body.cards : [];
     const source: unknown = body?.source;
 
-    const { game, gamePlayer } = await getCurrentGamePlayer(gameId);
+    const { game, gamePlayer } = await getCurrentGamePlayerRepository(gameId);
 
     if (!game) {
       return NextResponse.json({ success: false, message: { 'pt-br': 'Partida não encontrada.', 'es-mx': 'Partida no encontrada.', 'en-us': 'Game not found.' }, data: null }, { status: 404 });
@@ -58,7 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
     }
 
     // Discard + draw in a single step — see game-concept.md, "Compra junto com a ação".
-    await resolveActionWithDraw({
+    await resolveActionWithDrawRepository({
       game,
       gamePlayer,
       actionType: EActionType.DISCARD,
@@ -76,7 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
       data: null,
     });
   } catch (e) {
-    console.error(e);
+    reportError(e, { source: 'route', route: '/api/games/[gameId]/discard', method: 'POST' });
 
     return NextResponse.json({ success: false, message: { 'pt-br': 'Erro ao realizar o Descarte.', 'es-mx': 'Error al realizar el Descarte.', 'en-us': 'Error making the Discard.' }, data: null }, { status: 500 });
   }

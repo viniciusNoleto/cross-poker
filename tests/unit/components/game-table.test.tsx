@@ -116,6 +116,12 @@ describe('MeldPile (Bolo)', () => {
 });
 
 describe('Scoreboard', () => {
+  // O total é um contador de rolos (SlotReel): o valor fica em texto para leitores de tela e os
+  // dígitos visíveis ganham o dourado quando a equipe está na frente.
+  function reelIsGold(total: string) {
+    return !!screen.getByText(total).parentElement!.querySelector('.text-gold');
+  }
+
   it('soma os pontos por dupla e destaca a equipe na frente', () => {
     const players = [
       player(0, { score: 100 }),
@@ -126,8 +132,8 @@ describe('Scoreboard', () => {
 
     renderWithProviders(<Scoreboard players={players} />);
 
-    expect(screen.getByText('120')).toHaveClass('text-gold');
-    expect(screen.getByText('90')).not.toHaveClass('text-gold');
+    expect(reelIsGold('120')).toBe(true);
+    expect(reelIsGold('90')).toBe(false);
     expect(screen.getByText('Ana 100 · Carla 20')).toBeInTheDocument();
     expect(screen.getByText('Bruno 30 · Diego 60')).toBeInTheDocument();
   });
@@ -135,7 +141,7 @@ describe('Scoreboard', () => {
   it('empate: ninguém destacado', () => {
     renderWithProviders(<Scoreboard players={[0, 1, 2, 3].map((seat) => player(seat, { score: 10 }))} />);
 
-    screen.getAllByText('20').forEach((total) => expect(total).not.toHaveClass('text-gold'));
+    screen.getAllByText('20').forEach((total) => expect(total.parentElement!.querySelector('.text-gold')).toBeNull());
   });
 });
 

@@ -53,14 +53,15 @@ describe('MeldScoreAnimationLayer', () => {
     // Jogada é pública: os valores reais aparecem para todos.
     expect(screen.getAllByRole('button', { name: '8 de copas' }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: '2 de paus' })).toBeInTheDocument();
-    // A combinação e o nome aparecem quando as cartas pousam no centro.
-    expect(screen.queryByText('Par')).not.toBeInTheDocument();
+    // A combinação já ocupa o seu lugar no gabinete (para nada pular de posição), mas só aparece
+    // quando as cartas pousam no centro.
+    expect(screen.getByText('Par')).toHaveStyle({ opacity: '0' });
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
 
-    expect(screen.getByText('Par')).toBeInTheDocument();
+    expect(screen.getByText('Par')).not.toHaveStyle({ opacity: '0' });
     expect(screen.getByText('Bruno')).toBeInTheDocument();
 
     await act(async () => {

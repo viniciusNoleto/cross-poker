@@ -211,9 +211,8 @@ export function ComboHelpButton() {
       <ActionButton
         label="Como pontuar"
         tone="felt"
-        size="sm"
+        size="icon"
         icon="lucide:circle-help"
-        labelClassName="hidden sm:inline"
         tooltip="Como pontuar"
         onClick={() => setOpened(true)}
       />

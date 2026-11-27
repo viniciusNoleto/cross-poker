@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { db } from '@/libs/database';
+import { db } from '@/db/client';
 import { gamePlayers, games } from '@/db/schema';
 import * as roomsRoute from '@/app/api/rooms/route';
 import * as roomRoute from '@/app/api/rooms/[code]/route';

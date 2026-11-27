@@ -31,6 +31,23 @@ test.describe('Mesa', () => {
     await expect(handOf(bruno.page).getByRole('button', { name: 'Troca' })).toBeDisabled();
   });
 
+  test('quem não faz parte da partida/sala cai no 404', async ({ table, browser, baseURL }) => {
+    const strangerContext = await browser.newContext({ baseURL });
+    const stranger = await strangerContext.newPage();
+
+    for (const path of [`/games/${table.gameId}`, `/rooms/${table.code}`, '/games/999999', '/rooms/ZZZZZZ', '/rooms/ZZZZZZ/join']) {
+      const response = await stranger.goto(path);
+
+      expect(response?.status(), path).toBe(404);
+      await expect(stranger.getByRole('heading', { name: 'Essa página não existe.' })).toBeVisible();
+    }
+
+    await stranger.getByRole('link', { name: 'Voltar ao início' }).click();
+    await expect(stranger).toHaveURL(/\/$/);
+
+    await strangerContext.close();
+  });
+
   test('Jogada: prévia da combinação, escolha da origem e pontuação animada para todos', async ({ table }) => {
     const [ana, bruno] = table.seats;
 

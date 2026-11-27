@@ -61,6 +61,13 @@ if (typeof window !== 'undefined') {
 
   window.addEventListener('pointerdown', unlock, { passive: true });
   window.addEventListener('keydown', unlock);
+
+  // Leaving the tab (switching tabs, minimizing, locking the phone) pauses the music; coming back
+  // resumes it where it stopped, if the game screen still wants it.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pause(FADE_OUT_S);
+    else if (wanted) play();
+  });
 }
 
 function clamp(value: number): number {
@@ -131,6 +138,9 @@ function play() {
 
   // Muted: don't even download/decode — the music starts when it's unmuted.
   if (settings.muted) return;
+
+  // Tab in the background: the music starts when the player comes back (visibilitychange).
+  if (document.hidden) return;
 
   context?.resume().catch(() => undefined);
 

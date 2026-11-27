@@ -1,9 +1,9 @@
-import { db } from '@/libs/db';
-import { rooms, roomPlayers, roomPlayerPublicColumns } from '@/db/schema';
-import { ERoomStatus } from '@/resources/room/enums/ERoomStatus';
 import { setRoomSessionCookie } from '@/libs/session';
-import { eq } from 'drizzle-orm';
+import { roomTiming } from '@/resources/room/models/RoomExpiry';
+import { roomCodeExistsRepository } from '@/resources/room/repositories/roomCodeExists';
+import { createRoomRepository } from '@/resources/room/repositories/createRoom';
 import { NextResponse } from 'next/server';
+import { reportError } from '@/libs/observability';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -27,40 +27,23 @@ export async function POST(request: Request) {
     let code = generateRoomCode();
 
     for (let attempts = 0; attempts < 5; attempts++) {
-      const existing = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.code, code));
-      if (existing.length === 0) break;
+      if (!await roomCodeExistsRepository(code)) break;
       code = generateRoomCode();
     }
 
-    const now = new Date();
-
-    const [room] = await db.insert(rooms).values({
-      code,
-      status: ERoomStatus.WAITING,
-      created_at: now,
-    }).returning();
-
     const sessionToken = crypto.randomUUID();
 
-    const [player] = await db.insert(roomPlayers).values({
-      room_id: room.id,
-      name,
-      seat: 0,
-      session_token: sessionToken,
-      is_host: true,
-      connected_at: now,
-      created_at: now,
-    }).returning(roomPlayerPublicColumns);
+    const { room, host: player } = await createRoomRepository({ code, hostName: name, sessionToken });
 
     await setRoomSessionCookie(room.code, sessionToken);
 
     return NextResponse.json({
       success: true,
       message: { 'pt-br': 'Sala criada com sucesso.', 'es-mx': 'Sala creada con éxito.', 'en-us': 'Room created successfully.' },
-      data: { room, players: [player], you: player, game_id: null },
+      data: { room, players: [player], you: player, game_id: null, ...roomTiming(room) },
     }, { status: 201 });
   } catch (e) {
-    console.error(e);
+    reportError(e, { source: 'route', route: '/api/rooms', method: 'POST' });
 
     return NextResponse.json({ success: false, message: { 'pt-br': 'Erro ao criar sala.', 'es-mx': 'Error al crear la sala.', 'en-us': 'Error creating room.' }, data: null }, { status: 500 });
   }

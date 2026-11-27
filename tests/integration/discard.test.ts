@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { db } from '@/libs/database';
+import { db } from '@/db/client';
 import { gameActions, games } from '@/db/schema';
 import { Client, HANDS, gameRow, ids, invoke, layout, playerRow, rig, routes, startedGame } from './support/api';
 

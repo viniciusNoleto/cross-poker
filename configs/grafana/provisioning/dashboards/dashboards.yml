@@ -1,0 +1,11 @@
+# Dashboards versionados em configs/grafana/dashboards/ — editar lá (ou exportar o JSON da UI e salvar lá).
+apiVersion: 1
+
+providers:
+  - name: cross-poker
+    folder: Cross Poker
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

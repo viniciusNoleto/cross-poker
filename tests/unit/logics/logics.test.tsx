@@ -384,7 +384,7 @@ describe('Troca — fase 2 (ChooseSwap)', () => {
 });
 
 describe('Sala — criar e entrar', () => {
-  const roomState = { room: { id: 1, code: 'ABC234', status: 'waiting', created_at: null }, players: [], you: null, game_id: null };
+  const roomState = { room: { id: 1, code: 'ABC234', status: 'waiting', created_at: null }, players: [], you: null, game_id: null, expires_at: null, server_time: '2026-01-01T00:00:00.000Z' };
 
   function CreateHarness({ onSuccess }: { onSuccess: (s: any) => void }) {
     return <CreateRoomLogicComponent logicData={useCreateRoomLogicData({ onSuccess })} />;

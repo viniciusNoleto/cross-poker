@@ -85,7 +85,8 @@ export default defineConfig({
           setupFiles: ['tests/integration/support/setup.ts'],
           // TZ=UTC como no container de produção (node:lts-alpine). Ver o `it.fails` sobre fuso em
           // tests/integration/stale-games-and-stream.test.ts.
-          env: { ...testDatabaseEnv('test'), TZ: 'UTC' },
+          // REDIS_URL vazio: pub/sub em memória, síncrono — os testes contam eventos logo após a rota.
+          env: { ...testDatabaseEnv('test'), TZ: 'UTC', REDIS_URL: '' },
           // Um banco só para todos os arquivos: um arquivo por vez.
           fileParallelism: false,
           testTimeout: 20_000,

@@ -42,6 +42,7 @@ Qualquer tarefa relacionada à lógica do jogo (sala, partida, mesa, bolo, troca
 
 ## Páginas e listas
 
+- Rota que depende de uma requisição de detalhe (`/rooms/[code]`, `/games/[gameId]`...) → `page-view-hydration.md` (`page.tsx` server busca no repository e hidrata; `view.tsx` client com `refetchOnMount: false`, sem repetir a requisição ao montar).
 - Lista paginada com filtros e refetch manual → `paginated-list.md`.
 
 ## Resources (módulos de API em `src/resources/{recurso}/`)
@@ -52,6 +53,7 @@ Qualquer tarefa relacionada à lógica do jogo (sala, partida, mesa, bolo, troca
 | `models/{Recurso}.ts` (interface `I{Recurso}` / classe opcional) | `resources-models.md` |
 | `enums/{Recurso}.ts` (slugs vindos/enviados para a API) | `resources-enums.md` |
 | `services/{verbo}{Recurso}.ts` (chamada HTTP) | `resources-services.md` |
+| `repositories/{verbo}{Assunto}.ts` (acesso ao banco — único lugar que usa `db/client.ts`) | `resources-repositories.md` |
 | `logics/{Acao}.tsx` (hook + UI de create/update/disable/etc.) | `resources-logic.md` |
 | `mocks/` (handlers MSW) | `resources-mocks.md` |
 
@@ -59,7 +61,7 @@ Qualquer tarefa relacionada à lógica do jogo (sala, partida, mesa, bolo, troca
 
 | Ao criar/editar... | Leia |
 |---|---|
-| Route Handlers (`app/api/**`) ou schemas Drizzle (`db/schema/`) | `api-response-format.md` |
+| Route Handlers (`app/api/**`) ou schemas Drizzle (`db/schema/`) | `api-response-format.md` + `resources-repositories.md` (rotas não consultam o banco direto) |
 | Interfaces de model (`resources/*/models/*.ts`) | `api-response-format.md` |
 
 ## Regra geral

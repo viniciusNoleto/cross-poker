@@ -1,0 +1,22 @@
+# Única fonte de dados do Grafana: o próprio Postgres do jogo (nenhum banco extra).
+# As variáveis vêm do `environment` do serviço cross-poker-grafana nos docker-compose.*.yml.
+apiVersion: 1
+
+datasources:
+  - name: Cross Poker (Postgres)
+    uid: cross-poker-postgres
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: cross-poker-postgres:5432
+    user: $GF_CP_DB_USER
+    isDefault: true
+    editable: false
+    jsonData:
+      database: $GF_CP_DB_NAME
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 5
+      maxIdleConns: 2
+    secureJsonData:
+      password: $GF_CP_DB_PASSWORD

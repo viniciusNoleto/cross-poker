@@ -1,10 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-
-// `drawSourceError` é pura; o módulo importa o banco só para `resolveActionWithDraw` (coberto
-// pelos testes de integração), então aqui o banco é substituído.
-vi.mock('@/libs/db', () => ({ db: {} }));
-
-const { drawSourceError } = await import('@/libs/actionDraw');
+import { describe, expect, it } from 'vitest';
+import { drawSourceError } from '@/resources/game/models/Draw';
 
 function game(deck: number, discard: number, meldPile: number) {
   const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
