@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { integer, jsonb, pgTable, serial, timestamp, varchar } from 'drizzle-orm/pg-core';
 import { rooms } from './rooms';
 

@@ -38,7 +38,7 @@ export function useStartSwapLogicData({ gameId, onSuccess }: { gameId: number; o
     onError: (err: any) => {
       notifications.show({
         title: 'Erro',
-        message: err?.message ? resolveApiMessage(err.message, 'pt-br') : 'Não foi possível iniciar a troca. Tente novamente.',
+        message: err?.data?.message ? resolveApiMessage(err?.data?.message, 'pt-br') : 'Não foi possível iniciar a troca. Tente novamente.',
         color: 'red',
       });
     },
@@ -243,7 +243,7 @@ export function useChooseSwapLogicData({ gameId, onSuccess }: { gameId: number; 
     onError: (err: any) => {
       notifications.show({
         title: 'Erro',
-        message: err?.message ? resolveApiMessage(err.message, 'pt-br') : 'Não foi possível confirmar a troca. Tente novamente.',
+        message: err?.data?.message ? resolveApiMessage(err?.data?.message, 'pt-br') : 'Não foi possível confirmar a troca. Tente novamente.',
         color: 'red',
       });
     },

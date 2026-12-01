@@ -386,8 +386,8 @@ describe('Troca — fase 2 (ChooseSwap)', () => {
 describe('Sala — criar e entrar', () => {
   const roomState = { room: { id: 1, code: 'ABC234', status: 'waiting', created_at: null }, players: [], you: null, game_id: null, expires_at: null, server_time: '2026-01-01T00:00:00.000Z' };
 
-  function CreateHarness({ onSuccess }: { onSuccess: (s: any) => void }) {
-    return <CreateRoomLogicComponent logicData={useCreateRoomLogicData({ onSuccess })} />;
+  function CreateHarness({ onSuccess, onExistingRoom = vi.fn() }: { onSuccess: (s: any) => void; onExistingRoom?: (code: string) => void }) {
+    return <CreateRoomLogicComponent logicData={useCreateRoomLogicData({ onSuccess, onExistingRoom })} />;
   }
 
   function JoinHarness({ onSuccess }: { onSuccess: (s: any) => void }) {
@@ -413,6 +413,24 @@ describe('Sala — criar e entrar', () => {
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(roomState));
     expect(services.createRoom).toHaveBeenCalledWith({ body: { name: 'Ana' } });
+  });
+
+  it('criar sala com outra em espera: volta para ela', async () => {
+    const error = fetchError(409, 'Você já tem uma sala em espera. Voltando para ela.');
+
+    (error as any).data.data = { room_code: 'XYZ789' };
+    services.createRoom.mockRejectedValue(error);
+
+    const onSuccess = vi.fn();
+    const onExistingRoom = vi.fn();
+    const { user } = renderWithProviders(<CreateHarness onSuccess={onSuccess} onExistingRoom={onExistingRoom} />);
+
+    await user.type(screen.getByLabelText(/Seu nome/), 'Ana');
+    await user.click(screen.getByRole('button', { name: 'Criar sala' }));
+
+    await waitFor(() => expect(onExistingRoom).toHaveBeenCalledWith('XYZ789'));
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'Você já tem uma sala em espera. Voltando para ela.' }));
   });
 
   it.fails('criar sala: erro da API mostra a mensagem do servidor (bug conhecido)', async () => {

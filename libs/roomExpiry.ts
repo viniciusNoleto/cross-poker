@@ -1,21 +1,7 @@
-// Prazo da sala de espera: uma Sala que não inicia a Partida em `ROOM_WAITING_LIMIT_MS` (10 min,
-// contados de `rooms.created_at`) é EXCLUÍDA (a Sala e seus `room_players` — uma sala esperando
-// ainda não tem `games`). Quem dispara a exclusão:
-//
-// - o front, quando o cronômetro da sala de espera chega a zero (`POST /api/rooms/[code]/check-expiry`);
-// - a rotina periódica (`closeExpiredRooms`, em `libs/staleGames.ts`), para salas que ninguém está olhando;
-// - `join`/`start`, se receberem uma sala vencida que ainda não foi varrida.
-//
-// As regras do prazo (puras) ficam em `resources/room/models/RoomExpiry.ts` e o acesso ao banco em
-// `resources/room/repositories/` — aqui só o cache single-flight e o aviso aos streams.
-//
-// Os 4 jogadores da sala chegam a zero praticamente juntos e mandam a checagem ao mesmo tempo. Para
-// não checar a mesma sala 4x, `checkRoomExpiry` é "single-flight" por código de sala: chamadas
-// simultâneas no mesmo processo compartilham UMA ida ao banco, e o resultado fica guardado enquanto
-// continua verdadeiro (sala excluída: alguns segundos; sala ainda no prazo: até o prazo vencer). Entre
-// processos diferentes, o `SELECT ... FOR UPDATE` serializa e só o primeiro exclui e publica — os
-// demais encontram a sala já excluída.
+import 'server-only';
+
 import { publish } from './realtimeHub';
+import { gameMetrics } from './gameMetrics';
 import { expireRoomIfDueRepository } from '../resources/room/repositories/expireRoomIfDue';
 import { getExpiredRoomCodesRepository } from '../resources/room/repositories/getExpiredRoomCodes';
 
@@ -34,7 +20,10 @@ async function expireRoomIfDue(roomCode: string): Promise<RoomExpiryResult> {
   const result = await expireRoomIfDueRepository(roomCode);
 
   // Só quem efetivamente excluiu avisa os streams da sala (eles recarregam e recebem 404).
-  if (result.deleted) publish(`room:${roomCode}`);
+  if (result.deleted) {
+    gameMetrics.roomExpired();
+    publish(`room:${roomCode}`);
+  }
 
   return { closed: result.closed, expires_at: result.expires_at };
 }

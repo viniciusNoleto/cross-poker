@@ -1,4 +1,6 @@
-import { publish } from '@/libs/realtime';
+import 'server-only';
+
+import { publish } from '@/libs/realtimeHub';
 import { getCurrentGamePlayerRepository } from '@/resources/game/repositories/getCurrentGamePlayer';
 import { resolveActionWithDrawRepository } from '@/resources/game/repositories/resolveActionWithDraw';
 import { drawSourceError } from '@/resources/game/models/Draw';
@@ -7,9 +9,15 @@ import { EActionType } from '@/resources/game/enums/EActionType';
 import { EDrawSource } from '@/resources/game/enums/EDrawSource';
 import { NextResponse } from 'next/server';
 import { reportError } from '@/libs/observability';
+import { gameMetrics } from '@/libs/gameMetrics';
+import { isRateLimited, rateLimitResponse } from '@/libs/rateLimiter';
 
 export async function POST(request: Request, { params }: { params: Promise<{ gameId: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'POST /api/games/[gameId]/discard' });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { gameId: gameIdParam } = await params;
     const gameId = Number(gameIdParam);
     const body = await request.json();
@@ -60,7 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
     }
 
     // Discard + draw in a single step — see game-concept.md, "Compra junto com a ação".
-    await resolveActionWithDrawRepository({
+    const finished = await resolveActionWithDrawRepository({
       game,
       gamePlayer,
       actionType: EActionType.DISCARD,
@@ -71,6 +79,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
     });
 
     publish(`game:${gameId}`);
+
+    gameMetrics.actionCompleted({ type: EActionType.DISCARD, previousActionAt: game.last_action_at ?? game.created_at });
+
+    if (finished) gameMetrics.gameFinished({ gameId, ...finished });
 
     return NextResponse.json({
       success: true,

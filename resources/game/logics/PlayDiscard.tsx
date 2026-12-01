@@ -13,7 +13,7 @@ export function usePlayDiscardLogicData({ gameId, onSuccess }: { gameId: number;
     onError: (err: any) => {
       notifications.show({
         title: 'Erro',
-        message: err?.message ? resolveApiMessage(err.message, 'pt-br') : 'Não foi possível fazer o Descarte. Tente novamente.',
+        message: err?.data?.message ? resolveApiMessage(err?.data?.message, 'pt-br') : 'Não foi possível fazer o Descarte. Tente novamente.',
         color: 'red',
       });
     },

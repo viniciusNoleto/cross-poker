@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import Link from 'next/link';
 import { Icon } from '@iconify/react';
 import { Tooltip } from '@mantine/core';
@@ -92,6 +92,20 @@ function faceVariants(edge: number): Variants {
 
 const MotionLink = motion.create(Link);
 
+// In-page anchors (`#play`) skip Next's router: it ignores a click on the hash that is already in
+// the URL, so going back up and clicking again would not move the page. Here every click scrolls
+// to the target (smoothly, through the CSS `scroll-behavior`) and only pushes the hash when it changes.
+function scrollToHash(event: MouseEvent<HTMLAnchorElement>, hash: string) {
+  const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+
+  if (!target) return;
+
+  event.preventDefault();
+  target.scrollIntoView();
+
+  if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+}
+
 export function ActionButton({ label, tone, size = 'lg', badge, icon, iconClassName = '', labelClassName = '', href, pressed, fullWidth, disabled, loading, tooltip, type = 'button', onClick }: {
   label: string;
   tone: ActionButtonTone;
@@ -163,6 +177,21 @@ export function ActionButton({ label, tone, size = 'lg', badge, icon, iconClassN
       <span className={fullWidth ? 'flex w-full' : 'inline-flex'}>
         <UtilsIf
           cases={[
+            {
+              condition: !!href && href.startsWith('#') && !blocked,
+              content: () => (
+                <motion.a
+                  href={href!}
+                  {...shared}
+                  onClick={(event) => {
+                    onClick?.();
+                    scrollToHash(event, href!);
+                  }}
+                >
+                  {face}
+                </motion.a>
+              ),
+            },
             {
               condition: !!href && !blocked,
               content: () => (

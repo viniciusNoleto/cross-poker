@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { pgTable, serial, timestamp, varchar } from 'drizzle-orm/pg-core';
 
 export const rooms = pgTable('rooms', {

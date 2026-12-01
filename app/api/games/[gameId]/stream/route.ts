@@ -1,8 +1,15 @@
-import { subscribe } from '@/libs/realtime';
+import 'server-only';
+
+import { subscribe } from '@/libs/realtimeHub';
+import { isRateLimited, rateLimitResponse, READ_RATE_LIMIT } from '@/libs/rateLimiter';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request, { params }: { params: Promise<{ gameId: string }> }) {
+  const retryAfter = await isRateLimited({ scope: 'GET /api/games/[gameId]/stream', ...READ_RATE_LIMIT });
+
+  if (retryAfter) return rateLimitResponse(retryAfter);
+
   const { gameId } = await params;
   const channel = `game:${gameId}`;
 

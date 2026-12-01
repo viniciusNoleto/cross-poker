@@ -3,7 +3,7 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 import { db } from '../../../db/client';
 import { gameActions, gamePlayers, games } from '../../../db/schema';
-import { finishGameRepository } from './finishGame';
+import { finishGameRepository, type FinishedGameSummary } from './finishGame';
 import { lockGameRepository } from './lockGame';
 import { getGamePlayerBySeatRepository } from './getGamePlayerBySeat';
 import { getGamePlayersRepository } from './getGamePlayers';
@@ -16,7 +16,8 @@ export type ChooseSwapOutcome =
   | { kind: 'not-participant' }
   | { kind: 'already-chosen' }
   | { kind: 'waiting-for-partner' }
-  | { kind: 'completed' };
+  // `finished`: the Troca ended the Partida (summary for the metrics), else null.
+  | { kind: 'completed'; finished: FinishedGameSummary | null; previousActionAt: Date | null };
 
 // Fase 2 da Troca: grava as cartas escolhidas por um dos parceiros e, quando os dois já escolheram,
 // resolve a Troca (troca as cartas, consome 1 Descarte de cada, grava a ação e fecha o turno).
@@ -92,9 +93,12 @@ export function chooseSwapRepository({ gameId, seat, cards }: { gameId: number; 
     });
 
     const endReason = gameEndReason(updatedPlayers);
+    const previousActionAt = freshGame.last_action_at ?? freshGame.created_at;
 
     if (endReason) {
       await finishGameRepository({ gameId, roomId: freshGame.room_id, players: updatedPlayers, reason: endReason }, tx);
+
+      return { kind: 'completed', finished: { reason: endReason, players: updatedPlayers, startedAt: freshGame.created_at }, previousActionAt };
     } else {
       await tx.update(games).set({
         pending_swap: null,
@@ -103,6 +107,6 @@ export function chooseSwapRepository({ gameId, seat, cards }: { gameId: number; 
       }).where(eq(games.id, gameId));
     }
 
-    return { kind: 'completed' };
+    return { kind: 'completed', finished: null, previousActionAt };
   });
 }

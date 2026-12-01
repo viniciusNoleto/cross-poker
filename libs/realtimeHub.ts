@@ -1,14 +1,8 @@
-// Pub/sub do tempo real (see game-concept.md, "Tempo real").
-//
-// Com `REDIS_URL` definido, os eventos passam pelo Redis pub/sub: `publish` manda a mensagem ao
-// Redis e cada processo do app mantém UMA conexão assinante, que repassa a mensagem aos streams SSE
-// locais daquele canal. Assim vários processos/containers do app compartilham o mesmo tempo real.
-// Sem `REDIS_URL` (testes, dev sem Redis) cai no fan-out em memória do próprio processo.
-//
-// O estado fica em `globalThis` para que quem publica fora do grafo dos Route Handlers (a rotina de
-// inatividade, iniciada por `instrumentation.ts`) use as mesmas conexões e o mesmo registro de
-// assinantes. Sem guarda `server-only` aqui pelo mesmo motivo — as rotas importam via `libs/realtime.ts`.
-import Redis from 'ioredis';
+import 'server-only';
+
+import type Redis from 'ioredis';
+import { getRedis } from './redis';
+import { DURATION_BUCKETS_S, lazy, log, meter } from './telemetry';
 
 type Listener = () => void;
 
@@ -16,40 +10,56 @@ type RedisClients = { publisher: Redis; subscriber: Redis };
 
 const globalForRealtime = globalThis as typeof globalThis & {
   __crossPokerChannels?: Map<string, Set<Listener>>;
-  __crossPokerRedis?: RedisClients;
 };
 
 const channels: Map<string, Set<Listener>> = globalForRealtime.__crossPokerChannels
   ?? (globalForRealtime.__crossPokerChannels = new Map());
 
+// `room:ABC123` → `room`, `game:12` → `game` (o tipo vira atributo de métrica; o id nunca).
+function channelType(channel: string): string {
+  return channel.split(':')[0] || 'other';
+}
+
+const realtimeInstruments = lazy(() => ({
+  published: meter().createCounter('realtime.published', { description: 'Eventos `state-changed` publicados.' }),
+  deliveryLag: meter().createHistogram('realtime.delivery.lag', {
+    description: 'Tempo entre o `publish` e a chegada do evento pelo Redis a este processo.',
+    unit: 's',
+    advice: { explicitBucketBoundaries: DURATION_BUCKETS_S },
+  }),
+}));
+
 function dispatchLocal(channel: string) {
   channels.get(channel)?.forEach((listener) => listener());
 }
 
+// A mensagem no Redis é o instante do `publish` (ms), para medir o atraso da entrega.
+function onRedisMessage(channel: string, message: string) {
+  const publishedAt = Number(message);
+
+  if (Number.isFinite(publishedAt) && publishedAt > 0) {
+    realtimeInstruments().deliveryLag.record(Math.max(0, Date.now() - publishedAt) / 1000, { 'channel.type': channelType(channel) });
+  }
+
+  dispatchLocal(channel);
+}
+
+// As conexões (e suas opções de reconexão) vêm de `libs/redis.ts`.
 function redisClients(): RedisClients | null {
-  const url = process.env.REDIS_URL;
+  const publisher = getRedis('publisher');
+  const subscriber = getRedis('subscriber', (client) => {
+    client.on('message', onRedisMessage);
+  });
 
-  if (!url) return null;
+  if (!publisher || !subscriber) return null;
 
-  if (globalForRealtime.__crossPokerRedis) return globalForRealtime.__crossPokerRedis;
-
-  const publisher = new Redis(url, { maxRetriesPerRequest: null });
-  const subscriber = new Redis(url, { maxRetriesPerRequest: null });
-
-  publisher.on('error', (error) => console.error('[realtime] redis publisher:', error.message));
-  subscriber.on('error', (error) => console.error('[realtime] redis subscriber:', error.message));
-
-  subscriber.on('message', (channel: string) => dispatchLocal(channel));
-
-  // Ao reconectar, o ioredis já reassina os canais ativos (`autoResubscribe`, padrão true).
-
-  globalForRealtime.__crossPokerRedis = { publisher, subscriber };
-
-  return globalForRealtime.__crossPokerRedis;
+  return { publisher, subscriber };
 }
 
 export function publish(channel: string) {
   const redis = redisClients();
+
+  realtimeInstruments().published.add(1, { 'channel.type': channelType(channel) });
 
   if (!redis) {
     dispatchLocal(channel);
@@ -57,8 +67,8 @@ export function publish(channel: string) {
     return;
   }
 
-  redis.publisher.publish(channel, '1').catch((error: Error) => {
-    console.error(`[realtime] falha ao publicar em ${channel}:`, error.message);
+  redis.publisher.publish(channel, String(Date.now())).catch((error: Error) => {
+    log('error', 'Falha ao publicar no tempo real', { 'channel.type': channelType(channel), 'error.message': error.message });
   });
 }
 
@@ -69,7 +79,7 @@ export function subscribe(channel: string, listener: Listener): () => void {
     channels.set(channel, new Set());
 
     redis?.subscriber.subscribe(channel).catch((error: Error) => {
-      console.error(`[realtime] falha ao assinar ${channel}:`, error.message);
+      log('error', 'Falha ao assinar canal do tempo real', { 'channel.type': channelType(channel), 'error.message': error.message });
     });
   }
 
@@ -82,17 +92,27 @@ export function subscribe(channel: string, listener: Listener): () => void {
       channels.delete(channel);
 
       redis?.subscriber.unsubscribe(channel).catch((error: Error) => {
-        console.error(`[realtime] falha ao cancelar ${channel}:`, error.message);
+        log('error', 'Falha ao cancelar canal do tempo real', { 'channel.type': channelType(channel), 'error.message': error.message });
       });
     }
   };
 }
 
-/** Quantos assinantes locais (um por stream SSE aberto neste processo) existem agora. */
-export function localSubscriberCount(): number {
-  let total = 0;
+/**
+ * Assinantes locais (um por stream SSE aberto neste processo) e canais com alguém assistindo, por tipo
+ * (`room`/`game`). Lido pelas métricas de `libs/observability.ts`.
+ */
+export function localChannelStats(): { listeners: number; channelsByType: Record<string, number> } {
+  let listeners = 0;
+  const channelsByType: Record<string, number> = { room: 0, game: 0 };
 
-  channels.forEach((listeners) => { total += listeners.size; });
+  channels.forEach((channelListeners, channel) => {
+    listeners += channelListeners.size;
 
-  return total;
+    const type = channelType(channel);
+
+    channelsByType[type] = (channelsByType[type] ?? 0) + 1;
+  });
+
+  return { listeners, channelsByType };
 }

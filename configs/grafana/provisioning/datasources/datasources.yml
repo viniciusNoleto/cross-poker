@@ -1,0 +1,61 @@
+# Fontes de dados do Grafana: a stack LGTM (nenhuma consulta ao Postgres do jogo).
+# Correlações: exemplar do Prometheus → trace no Tempo; trace_id do log no Loki → trace;
+# span do Tempo → logs do mesmo trace e grafo de serviços.
+apiVersion: 1
+
+# Fonte antiga (métricas gravadas no Postgres do jogo), removida junto com as tabelas.
+deleteDatasources:
+  - name: Cross Poker (Postgres)
+    orgId: 1
+
+datasources:
+  - name: Prometheus
+    uid: cross-poker-prometheus
+    type: prometheus
+    access: proxy
+    url: http://cross-poker-prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: cross-poker-tempo
+          urlDisplayLabel: Ver trace
+
+  - name: Loki
+    uid: cross-poker-loki
+    type: loki
+    access: proxy
+    url: http://cross-poker-loki:3100
+    editable: false
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - name: Trace
+          matcherType: label
+          matcherRegex: trace_id
+          url: $${__value.raw}
+          datasourceUid: cross-poker-tempo
+          urlDisplayLabel: Ver trace
+
+  - name: Tempo
+    uid: cross-poker-tempo
+    type: tempo
+    access: proxy
+    url: http://cross-poker-tempo:3200
+    editable: false
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: cross-poker-loki
+        filterByTraceID: true
+        spanStartTimeShift: -5m
+        spanEndTimeShift: 5m
+      tracesToMetrics:
+        datasourceUid: cross-poker-prometheus
+      serviceMap:
+        datasourceUid: cross-poker-prometheus
+      nodeGraph:
+        enabled: true
+      lokiSearch:
+        datasourceUid: cross-poker-loki

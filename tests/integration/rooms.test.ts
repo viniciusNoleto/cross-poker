@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { gamePlayers, games, roomPlayers, rooms } from '@/db/schema';
 import { subscribe } from '@/libs/realtimeHub';
 import { Client, invoke, routes, startedGame } from './support/api';
+import * as rateLimiter from '@/libs/rateLimiter';
 
 const SESSION_COOKIE = /^cp_session_[A-Z0-9]{6}$/;
 
@@ -78,6 +79,58 @@ describe('POST /api/rooms — criar sala', () => {
     const result = await new Client('Ana').createRoom();
 
     expect(Object.keys(result.body.message).sort()).toEqual(['en-us', 'es-mx', 'pt-br']);
+  });
+});
+
+describe('POST /api/rooms — sala em espera', () => {
+  it('anfitrião com uma sala em espera volta para ela (409 com o código), sem criar outra', async () => {
+    const ana = new Client('Ana');
+    const first = await ana.createRoom();
+    const second = await ana.createRoom();
+
+    expect(second.status).toBe(409);
+    expect(second.body.data).toEqual({ room_code: first.body.data.room.code });
+    expect(await db.select().from(rooms)).toHaveLength(1);
+  });
+
+  it('convidado de uma sala em espera pode criar a própria', async () => {
+    const ana = new Client('Ana');
+    const bruno = new Client('Bruno');
+    const created = await ana.createRoom();
+
+    await bruno.join(created.body.data.room.code);
+
+    expect((await bruno.createRoom()).status).toBe(201);
+  });
+
+  it('sala já iniciada ou encerrada não impede criar outra', async () => {
+    const ana = new Client('Ana');
+    const created = await ana.createRoom();
+
+    await db.update(rooms).set({ status: 'playing' }).where(eq(rooms.code, created.body.data.room.code));
+    expect((await ana.createRoom()).status).toBe(201);
+  });
+
+  it('sala vencida (fora do prazo) não impede criar outra', async () => {
+    const ana = new Client('Ana');
+    const created = await ana.createRoom();
+
+    await db.update(rooms).set({ created_at: new Date(Date.now() - 60 * 60 * 1000) }).where(eq(rooms.code, created.body.data.room.code));
+    expect((await ana.createRoom()).status).toBe(201);
+  });
+});
+
+describe('POST /api/rooms — rate limit', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('excedido → 429, sem criar sala', async () => {
+    vi.spyOn(rateLimiter, 'isRateLimited').mockResolvedValue(42);
+
+    const result = await new Client('Ana').createRoom();
+
+    expect(result.status).toBe(429);
+    expect(result.body.data).toBeNull();
+    expect(await db.select().from(rooms)).toHaveLength(0);
   });
 });
 

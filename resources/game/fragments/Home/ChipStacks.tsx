@@ -5,6 +5,7 @@ import { motion, useInView, useReducedMotion } from 'motion/react';
 import { UtilsFor } from '@/components/utils/For';
 import { TEAM_PALETTE } from '@/shared/constants/colors';
 import { StackedChip } from '@/resources/game/components/PokerChip';
+import { sounds } from '@/utils/sound';
 
 const SUITS = [
   { symbol: '♠', left: '8%', top: '14%', size: '3.5rem', delay: '0s', red: false },
@@ -96,7 +97,11 @@ export function HomeChipStacks() {
       return () => window.clearTimeout(reset);
     }
 
-    const next = window.setTimeout(() => setDropped((value) => value + 1), DROP_MS);
+    const next = window.setTimeout(() => {
+      setDropped((value) => value + 1);
+      // Same clack as the chips landing on the in-game scoreboard tower.
+      sounds.chipDrop(1);
+    }, DROP_MS);
 
     return () => window.clearTimeout(next);
   }, [dropped, running, total]);

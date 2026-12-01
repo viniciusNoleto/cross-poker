@@ -13,7 +13,7 @@ const createRoomSchema = yup.object({
   name: yup.string().default('').required().max(40),
 });
 
-export function useCreateRoomLogicData({ onSuccess }: { onSuccess: (state: IRoomState) => void }) {
+export function useCreateRoomLogicData({ onSuccess, onExistingRoom }: { onSuccess: (state: IRoomState) => void; onExistingRoom: (roomCode: string) => void }) {
   const createRoomValidatedFormState = useValidatedFormState(createRoomSchema);
 
   const createRoomMutation = useMutation({
@@ -22,9 +22,23 @@ export function useCreateRoomLogicData({ onSuccess }: { onSuccess: (state: IRoom
       onSuccess(res.data);
     },
     onError: (err: any) => {
+      // 409: quem faz a requisição já tem uma sala em espera — volta para ela.
+      const existingRoomCode: string | undefined = err?.data?.data?.room_code;
+
+      if (existingRoomCode) {
+        notifications.show({
+          message: resolveApiMessage(err.data.message, 'pt-br'),
+          color: 'yellow',
+        });
+
+        onExistingRoom(existingRoomCode);
+
+        return;
+      }
+
       notifications.show({
         title: 'Erro',
-        message: err?.message ? resolveApiMessage(err.message, 'pt-br') : 'Não foi possível criar a sala. Tente novamente.',
+        message: err?.data?.message ? resolveApiMessage(err?.data?.message, 'pt-br') : 'Não foi possível criar a sala. Tente novamente.',
         color: 'red',
       });
     },

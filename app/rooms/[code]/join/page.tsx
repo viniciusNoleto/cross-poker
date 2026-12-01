@@ -1,9 +1,16 @@
+import 'server-only';
+
+import type { Metadata } from 'next';
 import { dehydrate, Hydrate } from '@tanstack/react-query';
 import { notFound, redirect } from 'next/navigation';
 import { getQueryClient, toQueryResponse } from '@/libs/queryClient';
 import { getRoomStateRepository } from '@/resources/room/repositories/getRoomState';
 import { GET_ROOM_KEY } from '@/resources/room/services/getRoom';
 import { RoomJoinView } from './view';
+
+export const metadata: Metadata = {
+  title: 'Convite para a sala · Cross Poker',
+};
 
 // Link de convite — aberto por quem ainda não faz parte da Sala, mas a Sala precisa existir (senão 404).
 // Quem já tem sessão nela (abriu o próprio link) vai direto para a sala de espera. A page busca o

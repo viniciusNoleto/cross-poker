@@ -1,9 +1,14 @@
+import 'server-only';
+
 import { setRoomSessionCookie } from '@/libs/session';
 import { roomTiming } from '@/resources/room/models/RoomExpiry';
 import { roomCodeExistsRepository } from '@/resources/room/repositories/roomCodeExists';
 import { createRoomRepository } from '@/resources/room/repositories/createRoom';
+import { getHostedWaitingRoomRepository } from '@/resources/room/repositories/getHostedWaitingRoom';
 import { NextResponse } from 'next/server';
 import { reportError } from '@/libs/observability';
+import { gameMetrics } from '@/libs/gameMetrics';
+import { isRateLimited, rateLimitResponse } from '@/libs/rateLimiter';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -17,6 +22,25 @@ function generateRoomCode(): string {
 
 export async function POST(request: Request) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'POST /api/rooms', limit: 10 });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
+    // Uma sala em espera por anfitrião: quem já tem uma volta para ela em vez de criar outra.
+    const waitingRoom = await getHostedWaitingRoomRepository();
+
+    if (waitingRoom) {
+      return NextResponse.json({
+        success: false,
+        message: {
+          'pt-br': 'Você já tem uma sala em espera. Voltando para ela.',
+          'es-mx': 'Ya tienes una sala en espera. Volviendo a ella.',
+          'en-us': 'You already have a waiting room. Taking you back to it.',
+        },
+        data: { room_code: waitingRoom.code },
+      }, { status: 409 });
+    }
+
     const body = await request.json();
     const name = String(body.name ?? '').trim();
 
@@ -36,6 +60,8 @@ export async function POST(request: Request) {
     const { room, host: player } = await createRoomRepository({ code, hostName: name, sessionToken });
 
     await setRoomSessionCookie(room.code, sessionToken);
+
+    gameMetrics.roomCreated();
 
     return NextResponse.json({
       success: true,

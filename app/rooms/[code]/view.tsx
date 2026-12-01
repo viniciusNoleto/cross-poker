@@ -88,7 +88,7 @@ export function RoomView({ roomCode }: { roomCode: string }) {
     onError: (err: any) => {
       notifications.show({
         title: 'Erro',
-        message: err?.message ? resolveApiMessage(err.message, 'pt-br') : 'Não foi possível iniciar a partida.',
+        message: err?.data?.message ? resolveApiMessage(err?.data?.message, 'pt-br') : 'Não foi possível iniciar a partida.',
         color: 'red',
       });
     },

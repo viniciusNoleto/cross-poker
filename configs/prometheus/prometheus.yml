@@ -1,0 +1,5 @@
+# Prometheus só recebe (remote write do Alloy) — não raspa nenhum alvo por conta própria.
+# Retenção e flags ficam no `command` do serviço cross-poker-prometheus (docker-compose.*.yml).
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s

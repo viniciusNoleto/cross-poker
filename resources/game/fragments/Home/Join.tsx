@@ -16,9 +16,9 @@ export function HomeJoin({ mode, setMode, createRoomLogicData, joinRoomLogicData
 
   return (
     <section
-      id="jogar"
+      id="play"
       className="felt-surface-deep text-paper home-frame min-h-[90dvh] py-[clamp(72px,10vw,140px)] grid grid-cols-1 lg:grid-cols-12 gap-x-8 gap-y-12 items-end"
-      aria-labelledby="jogar-titulo"
+      aria-labelledby="play-title"
     >
       <div className="lg:col-span-6 flex flex-col gap-6 self-end">
         <span
@@ -44,7 +44,7 @@ export function HomeJoin({ mode, setMode, createRoomLogicData, joinRoomLogicData
         </span>
 
         <h2
-          id="jogar-titulo"
+          id="play-title"
           data-reveal
           className="font-display font-normal text-[clamp(3.5rem,1.6rem+6.4vw,7rem)] leading-[0.92] tracking-[-0.02em]"
         >
@@ -66,10 +66,10 @@ export function HomeJoin({ mode, setMode, createRoomLogicData, joinRoomLogicData
         style={{ '--i': 1 } as React.CSSProperties}
         className="lg:col-start-8 lg:col-span-5 xl:col-start-8 xl:col-span-4 w-full bg-paper text-ink px-6 py-7 md:px-8 md:py-8 border-t-4 border-gold shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)]"
         role="dialog"
-        aria-labelledby="jogar-dialogo"
+        aria-labelledby="play-dialog"
       >
         <p
-          id="jogar-dialogo"
+          id="play-dialog"
           className="font-display text-[1.875rem] leading-none"
         >
           Nova partida

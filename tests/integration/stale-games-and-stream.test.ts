@@ -104,7 +104,7 @@ describe('closeStaleGames — encerramento por inatividade', () => {
       expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 60 * 1000);
 
       await vi.waitFor(async () => expect((await gameRow(gameId)).status).toBe('finished'));
-      expect(log).toHaveBeenCalledWith(expect.stringMatching(/1 partida\(s\) encerrada\(s\) por inatividade/));
+      expect(log).toHaveBeenCalledWith(expect.stringMatching(/Partidas encerradas por inatividade .*"sweeper\.games_closed":1/));
     });
   });
 });

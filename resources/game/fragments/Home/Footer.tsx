@@ -1,10 +1,11 @@
 import { UtilsFor } from '@/components/utils/For';
 
 const LINKS = [
-  { href: '#mesa', label: 'Pontuação' },
-  { href: '#como-se-joga', label: 'Como se joga' },
-  { href: '#maos', label: 'As mãos' },
-  { href: '#jogar', label: 'Jogar' },
+  { href: '#scoring', label: 'Pontuação' },
+  { href: '#how-to-play', label: 'Como se joga' },
+  { href: '#hands', label: 'As mãos' },
+  { href: '#play', label: 'Jogar' },
+  { href: '/mine', label: 'Minhas partidas' },
 ];
 
 export function HomeFooter() {
@@ -26,7 +27,7 @@ export function HomeFooter() {
         </div>
 
         <a
-          href="#topo"
+          href="#top"
           className="home-link decoration-paper/40 self-start"
         >
           Voltar ao topo
@@ -35,7 +36,7 @@ export function HomeFooter() {
 
       <div className="flex flex-col gap-10">
         <a
-          href="#jogar"
+          href="#play"
           className="font-display italic font-normal leading-[0.85] tracking-[-0.03em] text-[clamp(4.5rem,17vw,16rem)] hover:text-gold transition-colors duration-300"
         >
           Cross Poker

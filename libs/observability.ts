@@ -1,52 +1,30 @@
-// Métricas de desempenho e erros do servidor, gravadas no próprio Postgres do jogo (o Grafana lê de
-// lá — sem Prometheus nem banco extra). Iniciado uma vez por processo em `instrumentation.ts`.
+// Observabilidade do servidor via OpenTelemetry (stack LGTM: Alloy → Prometheus, Loki e Tempo,
+// visualizados no Grafana). Nada aqui grava no Postgres do jogo. Iniciado uma vez por processo em
+// `instrumentation.ts`; o SDK que exporta tudo fica em `instrumentation.node.ts`.
 //
 // - Requisições: `node:diagnostics_channel` (`http.server.request.start` / `http.server.response.finish`)
-//   mede TODA requisição HTTP que o servidor do Next atende, sem precisar embrulhar cada Route Handler.
-//   Estáticos (`/_next/*`, arquivos com extensão) e streams SSE (`/stream`, cuja "duração" é o tempo
-//   de conexão) ficam de fora. A rota é normalizada (`/api/games/12/meld` → `/api/games/[gameId]/meld`).
+//   mede TODA requisição HTTP que o servidor do Next atende, sem embrulhar cada Route Handler, e
+//   alimenta o histograma `http.server.request.duration`. Estáticos (`/_next/*`, arquivos com extensão)
+//   e streams SSE (`/stream`, cuja "duração" é o tempo de conexão) ficam de fora. A rota é normalizada
+//   (`/api/games/12/meld` → `/api/games/[gameId]/meld`) para não explodir a cardinalidade.
 // - Erros: `reportError` (catch das rotas, rotinas), `onRequestError` do Next e exceções não tratadas.
-// - Runtime do app: a cada `RUNTIME_SAMPLE_INTERVAL_MS`, atraso do event loop, streams SSE abertos e o
-//   pool do Postgres. CPU e memória são da máquina e ficam de fora (veja no monitor do servidor).
-//
-// Nada é gravado na hora da requisição: tudo vai para um buffer em memória, descarregado em lote a cada
-// `FLUSH_INTERVAL_MS` (com teto, para não crescer se o banco cair). Linhas mais velhas que
-// `RETENTION_DAYS` são apagadas de hora em hora. A escrita no banco fica em
-// `resources/observability/repositories/` — aqui só a coleta, o buffer e o agendamento.
+//   Cada erro marca o span ativo (o trace fica guardado pela amostragem do Alloy), soma em
+//   `app.errors` e vira um log de erro no Loki com a stack.
+// - Tempo real: streams SSE abertos e canais ativos por tipo (sala/partida), lidos da memória.
+//   Atraso do event loop, heap e GC vêm da instrumentação `runtime-node`; o pool do Postgres, da `pg`.
+import 'server-only';
+
 import diagnosticsChannel from 'node:diagnostics_channel';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import os from 'node:os';
-import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
-import { dbPoolStats } from '../db/client';
-import { localSubscriberCount } from './realtimeHub';
-import { createRequestMetricsRepository, type RequestMetricRow } from '../resources/observability/repositories/createRequestMetrics';
-import { createAppErrorsRepository, type AppErrorRow } from '../resources/observability/repositories/createAppErrors';
-import { createRuntimeMetricRepository } from '../resources/observability/repositories/createRuntimeMetric';
-import { deleteObservabilityBeforeRepository } from '../resources/observability/repositories/deleteObservabilityBefore';
-
-const FLUSH_INTERVAL_MS = 10_000;
-const RUNTIME_SAMPLE_INTERVAL_MS = 15_000;
-const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
-const RETENTION_DAYS = 14;
-const MAX_BUFFERED = 5_000;
-const MAX_TEXT = 4_000;
-
-type RequestRow = RequestMetricRow;
-type ErrorRow = AppErrorRow;
+import { performance } from 'node:perf_hooks';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import { DURATION_BUCKETS_S, emitLog, lazy, meter } from './telemetry';
+import { localChannelStats } from './realtimeHub';
+import { gameMetrics } from './gameMetrics';
 
 export type ErrorSource = 'route' | 'render' | 'action' | 'proxy' | 'sweeper' | 'process';
 
-type ObservabilityState = {
-  requests: RequestRow[];
-  errors: ErrorRow[];
-  started: boolean;
-  flushing: boolean;
-};
-
-const globalForObservability = globalThis as typeof globalThis & { __crossPokerObservability?: ObservabilityState };
-
-const state: ObservabilityState = globalForObservability.__crossPokerObservability
-  ?? (globalForObservability.__crossPokerObservability = { requests: [], errors: [], started: false, flushing: false });
+const MAX_TEXT = 4_000;
 
 const ROOT_SEGMENTS = new Set(['api', 'rooms', 'games']);
 
@@ -79,63 +57,49 @@ export function normalizeRoute(url: string): string | null {
   return `/${normalized.join('/')}`.slice(0, 160);
 }
 
-function push<T>(buffer: T[], row: T) {
-  if (buffer.length >= MAX_BUFFERED) buffer.shift();
+const requestDuration = lazy(() => meter().createHistogram('http.server.request.duration', {
+  description: 'Duração das requisições HTTP atendidas pelo Next (sem estáticos nem streams SSE).',
+  unit: 's',
+  advice: { explicitBucketBoundaries: DURATION_BUCKETS_S },
+}));
 
-  buffer.push(row);
-}
+const errorCount = lazy(() => meter().createCounter('app.errors', {
+  description: 'Exceções registradas no servidor (rotas, render, rotinas, processo).',
+}));
 
-export function recordRequest(row: Omit<RequestRow, 'id' | 'created_at'>) {
-  push(state.requests, { ...row, created_at: new Date() });
-}
-
-function truncate(value: string | null | undefined): string | null {
-  if (!value) return null;
+function truncate(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
 
   return value.length > MAX_TEXT ? value.slice(0, MAX_TEXT) : value;
 }
 
-/** Registra um erro do servidor (e mantém o `console.error` de sempre). */
+/** Registra um erro do servidor: console, span ativo, métrica `app.errors` e log de erro no Loki (com a stack). */
 export function reportError(error: unknown, context: { source: ErrorSource; route?: string | null; method?: string | null; digest?: string | null }) {
+  const err = error instanceof Error ? error : new Error(String(error));
+  const route = context.route ? context.route.slice(0, 160) : undefined;
+  const digest = context.digest ?? (err as Error & { digest?: string }).digest ?? undefined;
+
   console.error(error);
 
-  const err = error instanceof Error ? error : new Error(String(error));
+  const span = trace.getActiveSpan();
 
-  push(state.errors, {
-    source: context.source,
-    route: context.route ? context.route.slice(0, 160) : null,
-    method: context.method ?? null,
-    message: truncate(err.message) ?? '(sem mensagem)',
-    digest: context.digest ?? (err as Error & { digest?: string }).digest ?? null,
-    stack: truncate(err.stack),
-    created_at: new Date(),
+  span?.recordException(err);
+  span?.setStatus({ code: SpanStatusCode.ERROR, message: truncate(err.message) });
+
+  errorCount().add(1, {
+    'error.source': context.source,
+    'error.type': err.name,
+    ...(route ? { 'http.route': route } : {}),
   });
-}
 
-/** Grava o que está no buffer. Exportado para os testes e para o encerramento do processo. */
-export async function flushObservability() {
-  if (state.flushing) return;
-
-  state.flushing = true;
-
-  const requests = state.requests.splice(0);
-  const errors = state.errors.splice(0);
-
-  try {
-    await createRequestMetricsRepository(requests);
-    await createAppErrorsRepository(errors);
-  } catch (error) {
-    // Não chama reportError: se o banco caiu, só empilharia mais linhas que também falhariam.
-    console.error('[observability] falha ao gravar métricas:', error instanceof Error ? error.message : error);
-  } finally {
-    state.flushing = false;
-  }
-}
-
-export async function pruneObservability(now = Date.now()) {
-  const threshold = new Date(now - RETENTION_DAYS * 24 * 60 * 60 * 1000);
-
-  await deleteObservabilityBeforeRepository(threshold);
+  emitLog('error', truncate(err.message) ?? '(sem mensagem)', {
+    'error.source': context.source,
+    'exception.type': err.name,
+    ...(truncate(err.stack) ? { 'exception.stacktrace': truncate(err.stack) } : {}),
+    ...(route ? { 'http.route': route } : {}),
+    ...(context.method ? { 'http.request.method': context.method } : {}),
+    ...(digest ? { 'next.digest': digest } : {}),
+  });
 }
 
 function watchHttpRequests() {
@@ -159,62 +123,47 @@ function watchHttpRequests() {
 
     if (!route) return;
 
-    recordRequest({
-      method: (request.method ?? 'GET').slice(0, 10),
-      route,
-      status: response.statusCode,
-      duration_ms: performance.now() - start,
+    requestDuration().record((performance.now() - start) / 1000, {
+      'http.request.method': (request.method ?? 'GET').slice(0, 10),
+      'http.route': route,
+      'http.response.status_code': response.statusCode,
     });
   });
 }
 
-function startRuntimeSampler() {
-  const loopDelay = monitorEventLoopDelay({ resolution: 20 });
-  const instance = os.hostname().slice(0, 64);
-  loopDelay.enable();
+function watchRealtime() {
+  const sseConnections = meter().createObservableGauge('realtime.sse.connections', {
+    description: 'Streams SSE abertos neste processo (um por jogador conectado a uma sala ou partida).',
+  });
 
-  async function sample() {
-    const pool = dbPoolStats();
-    const row = {
-      instance,
-      // O histograma é em nanossegundos.
-      event_loop_lag_mean_ms: Number.isFinite(loopDelay.mean) ? loopDelay.mean / 1e6 : 0,
-      event_loop_lag_p99_ms: loopDelay.percentile(99) / 1e6,
-      sse_connections: localSubscriberCount(),
-      db_pool_total: pool.total,
-      db_pool_idle: pool.idle,
-      db_pool_waiting: pool.waiting,
-      created_at: new Date(),
-    };
+  const activeChannels = meter().createObservableGauge('realtime.channels.active', {
+    description: 'Canais com ao menos um stream aberto neste processo — salas e partidas sendo vistas agora.',
+  });
 
-    loopDelay.reset();
+  sseConnections.addCallback((result) => {
+    result.observe(localChannelStats().listeners);
+  });
 
-    try {
-      await createRuntimeMetricRepository(row);
-    } catch (error) {
-      console.error('[observability] falha ao gravar amostra do processo:', error instanceof Error ? error.message : error);
-    }
-  }
+  activeChannels.addCallback((result) => {
+    const { channelsByType } = localChannelStats();
 
-  setInterval(sample, RUNTIME_SAMPLE_INTERVAL_MS).unref();
+    Object.entries(channelsByType).forEach(([type, count]) => result.observe(count, { 'channel.type': type }));
+  });
 }
 
-export function startObservability() {
-  if (state.started) return;
+const globalForObservability = globalThis as typeof globalThis & { __crossPokerObservabilityStarted?: boolean };
 
-  state.started = true;
+export function startObservability() {
+  if (globalForObservability.__crossPokerObservabilityStarted) return;
+
+  globalForObservability.__crossPokerObservabilityStarted = true;
 
   watchHttpRequests();
-  startRuntimeSampler();
+  watchRealtime();
+  gameMetrics.prime();
 
   // `uncaughtExceptionMonitor` só observa: não muda o comportamento padrão (o processo ainda cai).
   process.on('uncaughtExceptionMonitor', (error) => {
     reportError(error, { source: 'process' });
   });
-
-  setInterval(flushObservability, FLUSH_INTERVAL_MS).unref();
-
-  setInterval(() => {
-    pruneObservability().catch((error) => console.error('[observability] falha ao podar métricas:', error));
-  }, PRUNE_INTERVAL_MS).unref();
 }

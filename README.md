@@ -140,7 +140,7 @@ cp .env.example .env   # fill POSTGRES_PASSWORD
 make install           # build, npm install, up, migrations → http://localhost:3000
 ```
 
-Grafana (metrics dashboard) comes up with the rest at http://localhost:3030 (`GRAFANA_HOST_PORT`), with no login locally.
+Grafana (dashboard, logs, traces and alerts) comes up with the rest at http://localhost:3030 (`GRAFANA_HOST_PORT`), with no login locally.
 
 ### Deploy (homolog / production)
 
@@ -156,7 +156,9 @@ Notes:
 
 - Real-time sync uses SSE with an **in-memory** pub/sub, so run a **single** app container (no replicas).
 - Responses carry `X-Accel-Buffering: no`, so NPM's nginx does not buffer the SSE streams — no custom NPM config is needed.
-- Grafana reads the game's own Postgres (provisioned datasource + dashboard in `configs/grafana/`); it creates no extra database — its internal state lives in Grafana's embedded SQLite, in the `cross-poker-grafana-data` volume. Optionally point it to a read-only Postgres role (`GRAFANA_DB_USER`/`GRAFANA_DB_PASSWORD`, see `.env.example`).
+- Observability follows OpenTelemetry + the LGTM stack, all in the same compose: the app exports traces, metrics and logs over OTLP to **Grafana Alloy** (`configs/alloy/config.alloy`), which tail-samples traces and fans out to **Tempo** (traces), **Prometheus** (metrics) and **Loki** (logs); Alloy's embedded exporters also collect Postgres, Redis and per-container (cAdvisor) metrics. Grafana reads only those three — nothing queries or writes the game's tables for observability. Each backend keeps 14 days in its own Docker volume (`cross-poker-{prometheus,loki,tempo}-data`); none of them is published on the host. Alert rules are provisioned in `configs/grafana/provisioning/alerting/` — add a contact point in Grafana to receive them.
+- The Alloy container runs **privileged** with read-only mounts of the Docker socket, `/sys` and `/var/lib/docker`, which the embedded cAdvisor needs for per-container CPU/memory. If you don't want that, delete the `prometheus.exporter.cadvisor` block from `config.alloy` and drop `privileged` and those mounts from the compose file.
+- The Postgres exporter logs in as `POSTGRES_USER` by default; optionally give it a monitoring-only role (`ALLOY_DB_USER`/`ALLOY_DB_PASSWORD`, see `.env.example`).
 - The session cookie gets `Secure` when the request arrived over HTTPS (read from the proxy's `X-Forwarded-Proto`), so serve the app over HTTPS.
 
 ## About the author

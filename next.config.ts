@@ -4,6 +4,16 @@ const nextConfig: NextConfig = {
   // O vídeo de demonstração (`npm run demo:video`) compila em `.next-demo`, para não disputar o `.next`
   // com o `next dev` do container, e usa o `tsconfig.demo.json`, que ignora os tipos gerados no `.next`.
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // OpenTelemetry (instrumentation.node.ts): o SDK e as instrumentações rodam fora do bundle, e o
+  // `ioredis` também (o `pg` já é externo por padrão no Next) — a instrumentação só enxerga módulos
+  // carregados pelo `require` do Node.
+  serverExternalPackages: [
+    'ioredis',
+    '@opentelemetry/sdk-node',
+    '@opentelemetry/instrumentation-pg',
+    '@opentelemetry/instrumentation-ioredis',
+    '@opentelemetry/instrumentation-runtime-node',
+  ],
   typescript: {
     tsconfigPath: process.env.NEXT_TSCONFIG || 'tsconfig.json',
   },

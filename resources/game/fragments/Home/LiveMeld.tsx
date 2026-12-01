@@ -11,6 +11,7 @@ import { COMBO_NAME } from '@/resources/game/components/MeldScoreAnimation';
 import { bestCombo } from '@/resources/game/models/Combo';
 import { buildDeck, shuffle } from '@/resources/game/models/Deck';
 import { chipsForCard, type ICard } from '@/resources/game/models/Card';
+import { sounds } from '@/utils/sound';
 
 const HAND_SIZE = 8;
 const MAX_SELECTED = 5;
@@ -76,13 +77,19 @@ export function HomeLiveMeld() {
   const points = useCountUp(combo?.points ?? 0);
   const isPhone = useMediaQuery('(max-width: 639px)');
 
+  // Same sounds as selecting cards in the hand during a game.
   function toggle(cardId: string) {
-    setSelected((current) => {
-      if (current.includes(cardId)) return current.filter((id) => id !== cardId);
-      if (current.length >= MAX_SELECTED) return current;
+    if (selected.includes(cardId)) {
+      sounds.cardDeselect();
+      setSelected(selected.filter((id) => id !== cardId));
 
-      return [...current, cardId];
-    });
+      return;
+    }
+
+    if (selected.length >= MAX_SELECTED) return;
+
+    sounds.cardSelect();
+    setSelected([...selected, cardId]);
   }
 
   function dealAgain() {
@@ -91,16 +98,25 @@ export function HomeLiveMeld() {
     setDealCount((count) => count + 1);
   }
 
+  // A card flick for each card arriving in the new hand, following the `hand-deal` stagger (home.css).
+  useEffect(() => {
+    if (!dealCount) return undefined;
+
+    const timers = Array.from({ length: HAND_SIZE }, (_, index) => window.setTimeout(() => sounds.cardsPlayed(1), index * 55 + 80));
+
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [dealCount]);
+
   return (
     <section
-      id="mesa"
+      id="scoring"
       className="felt-surface-deep home-frame py-[clamp(96px,14vw,200px)] text-paper"
-      aria-labelledby="mesa-titulo"
+      aria-labelledby="scoring-title"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-8 gap-y-14 items-start">
         <div className="lg:col-span-5 flex flex-col">
           <h2
-            id="mesa-titulo"
+            id="scoring-title"
             data-reveal
             className="font-display font-normal text-[clamp(2.5rem,1.4rem+3.6vw,4.5rem)] leading-[0.95] tracking-[-0.02em]"
           >

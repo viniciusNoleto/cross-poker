@@ -1,26 +1,44 @@
 'use client';
 
+import { useEffect } from 'react';
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'motion/react';
 import { UtilsFor } from '@/components/utils/For';
 import { Card, CrossLogo } from '@/resources/game/components/Card';
 import { SoundToggle } from '@/resources/game/components/SoundToggle';
 import { ActionButton } from '@/resources/game/components/ActionButton';
+import { sounds } from '@/utils/sound';
 
 const NAV_LINKS = [
-  { href: '#mesa', label: 'Pontuação' },
-  { href: '#como-se-joga', label: 'Como se joga' },
-  { href: '#maos', label: 'As mãos' },
+  { href: '#scoring', label: 'Pontuação' },
+  { href: '#how-to-play', label: 'Como se joga' },
+  { href: '#hands', label: 'As mãos' },
+  { href: '/mine', label: 'Minhas partidas' },
 ];
 
 const FAN = [-2, -1, 0, 1, 2];
 
 const EASE_DEAL: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
+// When each dealt card starts flying (seconds) — the animation and its flick sound share it.
+function dealDelay(side: 'left' | 'right', index: number) {
+  return 0.25 + index * 0.09 + (side === 'right' ? 0.05 : 0);
+}
+
 // The two opponents' hands, dealt to the left and right of the big card — together with the card
 // (your seat) and the partner above it they make the cross that names the game.
 function DealtHand({ side, reduce }: { side: 'left' | 'right'; reduce: boolean }) {
   const direction = side === 'left' ? -1 : 1;
+
+  // One card flick per card dealt, like the game's draw/discard sounds (silent until the visitor
+  // interacts with the page — browsers block audio before that — or when sounds are muted).
+  useEffect(() => {
+    if (reduce) return undefined;
+
+    const timers = FAN.map((_, index) => window.setTimeout(() => sounds.cardsPlayed(1), dealDelay(side, index) * 1000 + 120));
+
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [side, reduce]);
 
   return (
     <div
@@ -36,7 +54,7 @@ function DealtHand({ side, reduce }: { side: 'left' | 'right'; reduce: boolean }
             className="absolute"
             initial={reduce ? false : { x: -direction * 420, y: 160, rotate: 0, opacity: 0 }}
             animate={{ x: offset * 10, y: Math.abs(offset) * 6, rotate: direction * 90 + offset * 9, opacity: 1 }}
-            transition={{ duration: 0.75, delay: 0.25 + index * 0.09 + (side === 'right' ? 0.05 : 0), ease: EASE_DEAL }}
+            transition={{ duration: 0.75, delay: dealDelay(side, index), ease: EASE_DEAL }}
           >
             <Card
               card={null}
@@ -59,7 +77,7 @@ export function HomeHero({ onChooseJoinMode }: { onChooseJoinMode: (mode: 'creat
         aria-label="Principal"
       >
         <a
-          href="#topo"
+          href="#top"
           className="flex items-center gap-3 text-paper"
         >
           <Image
@@ -96,7 +114,7 @@ export function HomeHero({ onChooseJoinMode }: { onChooseJoinMode: (mode: 'creat
           <SoundToggle />
 
           <ActionButton
-            href="#jogar"
+            href="#play"
             label="Jogar agora"
             tone="gold"
             size="md"
@@ -115,7 +133,7 @@ export function HomeHero({ onChooseJoinMode }: { onChooseJoinMode: (mode: 'creat
       />
 
       <div
-        id="topo"
+        id="top"
         className="relative z-10 flex-1 flex justify-center px-3 md:px-8 pt-14 md:pt-18"
         style={{ perspective: 1600 }}
       >
@@ -202,7 +220,7 @@ export function HomeHero({ onChooseJoinMode }: { onChooseJoinMode: (mode: 'creat
 
             <div className="mt-9 flex flex-col sm:flex-row items-center gap-5">
               <ActionButton
-                href="#jogar"
+                href="#play"
                 label="Criar uma sala"
                 tone="ink"
                 size="md"
@@ -210,7 +228,7 @@ export function HomeHero({ onChooseJoinMode }: { onChooseJoinMode: (mode: 'creat
               />
 
               <a
-                href="#jogar"
+                href="#play"
                 onClick={() => onChooseJoinMode('join')}
                 className="home-link text-[1.0625rem] text-ink decoration-ink/30"
               >

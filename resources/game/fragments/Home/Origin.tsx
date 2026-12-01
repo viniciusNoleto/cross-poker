@@ -3,14 +3,14 @@ import { HomeChipStacks } from './ChipStacks';
 export function HomeOrigin() {
   return (
     <section
-      id="origem"
+      id="origin"
       className="bg-paper text-ink home-frame py-[clamp(96px,14vw,200px)]"
-      aria-labelledby="origem-titulo"
+      aria-labelledby="origin-title"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-8 gap-y-12 items-center">
         <div className="lg:col-span-5 flex flex-col gap-8">
           <h2
-            id="origem-titulo"
+            id="origin-title"
             data-reveal
             className="font-display font-normal text-[clamp(2.5rem,1.4rem+3.6vw,4.5rem)] leading-[0.95] tracking-[-0.02em]"
           >

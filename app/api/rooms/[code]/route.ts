@@ -1,9 +1,16 @@
+import 'server-only';
+
 import { NextResponse } from 'next/server';
 import { getRoomStateRepository } from '@/resources/room/repositories/getRoomState';
 import { reportError } from '@/libs/observability';
+import { isRateLimited, rateLimitResponse, READ_RATE_LIMIT } from '@/libs/rateLimiter';
 
 export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'GET /api/rooms/[code]', ...READ_RATE_LIMIT });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { code } = await params;
 
     const state = await getRoomStateRepository(code.toUpperCase());

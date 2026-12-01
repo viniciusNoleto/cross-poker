@@ -1,12 +1,19 @@
+import 'server-only';
+
 import { checkRoomExpiry } from '@/libs/roomExpiry';
 import { reportError } from '@/libs/observability';
 import { NextResponse } from 'next/server';
+import { isRateLimited, rateLimitResponse } from '@/libs/rateLimiter';
 
 // Chamado pelo front quando o cronômetro da sala de espera chega a zero: o servidor confere o prazo
 // (nunca confia no relógio do navegador) e exclui a sala se ele venceu. Os 4 jogadores chamam juntos —
 // `checkRoomExpiry` junta as chamadas numa única checagem (ver libs/roomExpiry.ts).
 export async function POST(_request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'POST /api/rooms/[code]/check-expiry' });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { code } = await params;
     const result = await checkRoomExpiry(code);
 

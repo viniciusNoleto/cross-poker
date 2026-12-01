@@ -26,3 +26,13 @@ export async function getRoomSessionToken(roomCode: string): Promise<string | nu
 
   return store.get(`${COOKIE_PREFIX}${roomCode}`)?.value ?? null;
 }
+
+// Todos os tokens de Sala guardados neste navegador (um cookie `cp_session_{code}` por Sala).
+export async function getAllRoomSessionTokens(): Promise<string[]> {
+  const store = await cookies();
+
+  return store
+    .getAll()
+    .filter((cookie) => cookie.name.startsWith(COOKIE_PREFIX) && cookie.value)
+    .map((cookie) => cookie.value);
+}

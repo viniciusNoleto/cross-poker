@@ -15,7 +15,7 @@ export function usePlayMeldLogicData({ gameId, onSuccess }: { gameId: number; on
     onError: (err: any) => {
       notifications.show({
         title: 'Erro',
-        message: err?.message ? resolveApiMessage(err.message, 'pt-br') : 'Não foi possível fazer a Jogada. Tente novamente.',
+        message: err?.data?.message ? resolveApiMessage(err?.data?.message, 'pt-br') : 'Não foi possível fazer a Jogada. Tente novamente.',
         color: 'red',
       });
     },

@@ -1,7 +1,7 @@
 {
   "uid": "cross-poker-overview",
   "title": "Cross Poker",
-  "description": "Salas, partidas, desempenho e erros do app — lido direto do Postgres do jogo.",
+  "description": "Salas, partidas, desempenho, infraestrutura e erros — Prometheus, Loki e Tempo (nenhuma consulta ao Postgres do jogo).",
   "tags": [
     "cross-poker"
   ],
@@ -10,9 +10,9 @@
   "graphTooltip": 1,
   "refresh": "30s",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "time": {
-    "from": "now-7d",
+    "from": "now-24h",
     "to": "now"
   },
   "timepicker": {},
@@ -40,11 +40,11 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Salas esperando",
-      "description": "Salas criadas aguardando os 4 jogadores.",
+      "title": "Salas sendo vistas",
+      "description": "Salas de espera com ao menos um jogador conectado pelo SSE agora (lido da memória do app, sem consultar o banco).",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
         "h": 4,
@@ -56,13 +56,14 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) AS value FROM rooms WHERE status = 'waiting'"
+          "expr": "sum(realtime_channels_active{job=\"cross-poker/cross-poker\", channel_type=\"room\"}) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -101,11 +102,11 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Partidas em andamento",
-      "description": "Partidas com status playing neste momento.",
+      "title": "Partidas sendo vistas",
+      "description": "Partidas com ao menos um jogador conectado pelo SSE agora.",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
         "h": 4,
@@ -117,13 +118,14 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) AS value FROM games WHERE status = 'playing'"
+          "expr": "sum(realtime_channels_active{job=\"cross-poker/cross-poker\", channel_type=\"game\"}) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -162,11 +164,11 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "Jogadores em partidas",
-      "description": "Jogadores sentados em partidas em andamento.",
+      "title": "Jogadores conectados",
+      "description": "Streams SSE abertos (um por aba de jogador numa sala ou partida).",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
         "h": 4,
@@ -178,13 +180,14 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) AS value FROM game_players gp JOIN games g ON g.id = gp.game_id WHERE g.status = 'playing'"
+          "expr": "sum(realtime_sse_connections{job=\"cross-poker/cross-poker\"}) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -226,8 +229,8 @@
       "title": "Partidas iniciadas",
       "description": "No período selecionado.",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
         "h": 4,
@@ -239,13 +242,14 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) AS value FROM games WHERE $__timeFilter(created_at)"
+          "expr": "round(sum(increase(cross_poker_games_started_total{job=\"cross-poker/cross-poker\"}[$__range]))) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -276,7 +280,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       }
@@ -287,8 +292,8 @@
       "title": "Partidas encerradas",
       "description": "No período selecionado.",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
         "h": 4,
@@ -300,13 +305,14 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) AS value FROM games WHERE status = 'finished' AND $__timeFilter(finished_at)"
+          "expr": "round(sum(increase(cross_poker_games_finished_total{job=\"cross-poker/cross-poker\"}[$__range]))) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -337,7 +343,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       }
@@ -348,8 +355,8 @@
       "title": "Duração média",
       "description": "Partidas encerradas no período (sem contar as encerradas por inatividade).",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
         "h": 4,
@@ -361,13 +368,14 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT avg(extract(epoch FROM finished_at - created_at)) AS value FROM games WHERE status = 'finished' AND finish_reason <> 'inactivity' AND $__timeFilter(finished_at)"
+          "expr": "sum(increase(cross_poker_game_duration_seconds_sum{job=\"cross-poker/cross-poker\", game_finish_reason!=\"inactivity\"}[$__range])) / sum(increase(cross_poker_game_duration_seconds_count{job=\"cross-poker/cross-poker\", game_finish_reason!=\"inactivity\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -406,7 +414,7 @@
     {
       "id": 8,
       "type": "row",
-      "title": "Atividade",
+      "title": "Jogo",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -419,14 +427,15 @@
     {
       "id": 9,
       "type": "timeseries",
-      "title": "Partidas iniciadas",
+      "title": "Salas e partidas",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
+        "w": 12,
         "x": 0,
         "y": 6
       },
@@ -434,211 +443,372 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(created_at, $__interval), count(*) AS \"Partidas\" FROM games WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1"
+          "expr": "sum(increase(cross_poker_rooms_created_total{job=\"cross-poker/cross-poker\"}[$__interval]))",
+          "legendFormat": "Salas criadas",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(cross_poker_games_started_total{job=\"cross-poker/cross-poker\"}[$__interval]))",
+          "legendFormat": "Partidas iniciadas",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(cross_poker_games_finished_total{job=\"cross-poker/cross-poker\"}[$__interval]))",
+          "legendFormat": "Partidas encerradas",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(cross_poker_rooms_expired_total{job=\"cross-poker/cross-poker\"}[$__interval]))",
+          "legendFormat": "Salas expiradas",
+          "range": true,
+          "instant": false
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "unit": "none",
           "custom": {
             "drawStyle": "bars",
-            "fillOpacity": 70,
-            "lineWidth": 1
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           },
           "color": {
-            "mode": "fixed",
-            "fixedColor": "#e0b040"
+            "mode": "palette-classic"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "showLegend": false
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "mode": "single"
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Ações por minuto",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (action_type) (rate(cross_poker_actions_total{job=\"cross-poker/cross-poker\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{action_type}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
       "id": 11,
-      "type": "row",
-      "title": "Jogo",
-      "collapsed": false,
+      "type": "piechart",
+      "title": "Resultado das partidas",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
       "gridPos": {
-        "h": 1,
-        "w": 24,
+        "h": 8,
+        "w": 6,
         "x": 0,
         "y": 14
       },
-      "panels": []
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "round(sum by (game_winner) (increase(cross_poker_games_finished_total{job=\"cross-poker/cross-poker\"}[$__range])))",
+          "legendFormat": "{{game_winner}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "pieType": "donut",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "tooltip": {
+          "mode": "single"
+        },
+        "displayLabels": []
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Equipe A"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Equipe B"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tie"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Empate"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "type": "piechart",
+      "title": "Motivo do fim",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "round(sum by (game_finish_reason) (increase(cross_poker_games_finished_total{job=\"cross-poker/cross-poker\"}[$__range])))",
+          "legendFormat": "{{game_finish_reason}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "pieType": "donut",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "tooltip": {
+          "mode": "single"
+        },
+        "displayLabels": []
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "no_melds"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Jogadas esgotadas"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "decided"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Fim antecipado"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "inactivity"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Inatividade"
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": 13,
       "type": "piechart",
-      "title": "Resultado das partidas",
+      "title": "Combinações jogadas",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "h": 9,
+        "h": 8,
         "w": 6,
-        "x": 0,
-        "y": 15
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT CASE winning_team WHEN 'A' THEN 'Equipe A' WHEN 'B' THEN 'Equipe B' ELSE 'Empate' END AS \"Resultado\", count(*) AS \"Partidas\" FROM games WHERE status = 'finished' AND $__timeFilter(finished_at) GROUP BY 1"
-        }
-      ],
-      "options": {
-        "pieType": "donut",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": true
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 14,
-      "type": "piechart",
-      "title": "Motivo do fim",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 6,
-        "x": 6,
-        "y": 15
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT CASE finish_reason WHEN 'no_melds' THEN 'Jogadas esgotadas' WHEN 'decided' THEN 'Fim antecipado' WHEN 'inactivity' THEN 'Inatividade' ELSE coalesce(finish_reason, '—') END AS \"Motivo\", count(*) AS \"Partidas\" FROM games WHERE status = 'finished' AND $__timeFilter(finished_at) GROUP BY 1"
-        }
-      ],
-      "options": {
-        "pieType": "donut",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": true
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 18,
-      "type": "table",
-      "title": "Últimas partidas encerradas",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
         "x": 12,
-        "y": 15
+        "y": 14
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT g.id AS \"Partida\", r.code AS \"Sala\", g.finished_at AS \"Encerrada em\", CASE g.winning_team WHEN 'A' THEN 'Equipe A' WHEN 'B' THEN 'Equipe B' ELSE 'Empate' END AS \"Resultado\", sum(gp.score) FILTER (WHERE gp.seat % 2 = 0) AS \"Equipe A\", sum(gp.score) FILTER (WHERE gp.seat % 2 = 1) AS \"Equipe B\", g.finish_reason AS \"Motivo\" FROM games g JOIN rooms r ON r.id = g.room_id JOIN game_players gp ON gp.game_id = g.id WHERE g.status = 'finished' AND $__timeFilter(g.finished_at) GROUP BY g.id, r.code ORDER BY g.finished_at DESC LIMIT 50"
-        }
-      ],
-      "options": {
-        "showHeader": true
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 20,
-      "type": "row",
-      "title": "Desempenho",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 24,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 21,
-      "type": "stat",
-      "title": "Requisições/min",
-      "description": "Média de requisições por minuto nos últimos 5 minutos (páginas e API; sem estáticos nem streams SSE).",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 25,
-        "w": 6,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) / 5.0 AS value FROM request_metrics WHERE created_at > (now() AT TIME ZONE 'UTC') - interval '5 minutes'"
+          "expr": "round(sum by (meld_combo) (increase(cross_poker_melds_total{job=\"cross-poker/cross-poker\"}[$__range])))",
+          "legendFormat": "{{meld_combo}}",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -649,94 +819,26 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "justifyMode": "center"
+        "pieType": "donut",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "tooltip": {
+          "mode": "single"
+        },
+        "displayLabels": []
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqpm",
+          "unit": "none",
           "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#e0b040",
-                "value": null
-              }
-            ]
-          },
-          "decimals": 1
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 22,
-      "type": "stat",
-      "title": "Latência p95 da API",
-      "description": "Percentil 95 do tempo de resposta das rotas /api nos últimos 15 minutos.",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 25,
-        "w": 6,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS value FROM request_metrics WHERE route LIKE '/api/%' AND created_at > (now() AT TIME ZONE 'UTC') - interval '15 minutes'"
-        }
-      ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "justifyMode": "center"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#73bf69",
-                "value": null
-              },
-              {
-                "color": "#f2cc0c",
-                "value": 300
-              },
-              {
-                "color": "#f2495c",
-                "value": 1000
-              }
-            ]
+            "mode": "palette-classic"
           },
           "decimals": 0
         },
@@ -744,31 +846,156 @@
       }
     },
     {
-      "id": 25,
-      "type": "stat",
-      "title": "Event loop (p99)",
-      "description": "Atraso do event loop do Node (p99) na amostra mais recente — acima de ~100 ms o app está engasgando (requisições e SSE atrasam).",
+      "id": 14,
+      "type": "timeseries",
+      "title": "Tempo de turno",
+      "description": "Tempo entre uma ação e a seguinte na mesma partida.",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 25,
+        "h": 8,
         "w": 6,
-        "h": 4
+        "x": 18,
+        "y": 14
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT max(event_loop_lag_p99_ms) AS value FROM (SELECT DISTINCT ON (instance) event_loop_lag_p99_ms FROM runtime_metrics WHERE created_at > (now() AT TIME ZONE 'UTC') - interval '2 minutes' ORDER BY instance, created_at DESC) last"
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(cross_poker_turn_duration_seconds_bucket{job=\"cross-poker/cross-poker\"}[$__rate_interval])))",
+          "legendFormat": "p50",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(cross_poker_turn_duration_seconds_bucket{job=\"cross-poker/cross-poker\"}[$__rate_interval])))",
+          "legendFormat": "p95",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "logs",
+      "title": "Últimas partidas encerradas",
+      "description": "Log de encerramento (Loki): partida, motivo, vencedor, placar por equipe e duração — abra o detalhe da linha para ver os campos e o trace.",
+      "datasource": {
+        "type": "loki",
+        "uid": "cross-poker-loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 22
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "cross-poker-loki"
+          },
+          "editorMode": "code",
+          "expr": "{service_name=\"cross-poker\"} |= \"Partida encerrada\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false
+      }
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "Desempenho",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "panels": []
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Requisições/min",
+      "description": "Páginas e API, últimos 5 min (sem estáticos nem streams SSE).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 31
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\"}[5m])) * 60",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -781,29 +1008,22 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto",
+        "textMode": "value",
         "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ms",
+          "unit": "none",
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "#e0b040"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#73bf69",
+                "color": "#e0b040",
                 "value": null
-              },
-              {
-                "color": "#f2cc0c",
-                "value": 50
-              },
-              {
-                "color": "#f2495c",
-                "value": 200
               }
             ]
           },
@@ -813,31 +1033,32 @@
       }
     },
     {
-      "id": 26,
+      "id": 18,
       "type": "stat",
-      "title": "Streams SSE abertos",
-      "description": "Conexões de tempo real (sala de espera + mesa) abertas agora, somando as instâncias.",
+      "title": "Latência p95 da API",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 18,
-        "y": 25,
-        "w": 6,
-        "h": 4
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 31
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT sum(sse_connections) AS value FROM (SELECT DISTINCT ON (instance) sse_connections FROM runtime_metrics WHERE created_at > (now() AT TIME ZONE 'UTC') - interval '2 minutes' ORDER BY instance, created_at DESC) last"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"cross-poker/cross-poker\", http_route=~\"/api/.*\"}[5m])))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -850,14 +1071,291 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#50b070",
+                "value": null
+              },
+              {
+                "color": "#e0b040",
+                "value": 0.3
+              },
+              {
+                "color": "#e05050",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "Event loop (p99)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 31
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(nodejs_eventloop_delay_p99_seconds{job=\"cross-poker/cross-poker\"})",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#50b070",
+                "value": null
+              },
+              {
+                "color": "#e0b040",
+                "value": 0.1
+              },
+              {
+                "color": "#e05050",
+                "value": 0.25
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Entrega do tempo real (p95)",
+      "description": "Do `publish` até o evento chegar pelo Redis ao processo que tem os streams SSE.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 31
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(realtime_delivery_lag_seconds_bucket{job=\"cross-poker/cross-poker\"}[5m])))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#50b070",
+                "value": null
+              },
+              {
+                "color": "#e0b040",
+                "value": 0.25
+              },
+              {
+                "color": "#e05050",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Pool do Postgres em espera",
+      "description": "Consultas esperando uma conexão livre do pool (deveria ficar em 0).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 31
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(db_client_connection_pending_requests{job=\"cross-poker/cross-poker\"}) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
         "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "thresholds"
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#50b070",
+                "value": null
+              },
+              {
+                "color": "#e05050",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Heap do Node",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 31
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(v8js_memory_heap_used_bytes{job=\"cross-poker/cross-poker\"})",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#e0b040"
           },
           "thresholds": {
             "mode": "absolute",
@@ -873,42 +1371,71 @@
       }
     },
     {
-      "id": 27,
+      "id": 23,
       "type": "timeseries",
       "title": "Latência da API",
-      "description": "Tempo de resposta das rotas /api (p50, p95, p99).",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 29,
+        "h": 8,
         "w": 12,
-        "h": 8
+        "x": 0,
+        "y": 35
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(created_at, $__interval), percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS \"p50\", percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS \"p95\", percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_ms) AS \"p99\" FROM request_metrics WHERE route LIKE '/api/%' AND $__timeFilter(created_at) GROUP BY 1 ORDER BY 1"
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"cross-poker/cross-poker\", http_route=~\"/api/.*\"}[$__rate_interval])))",
+          "legendFormat": "p50",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"cross-poker/cross-poker\", http_route=~\"/api/.*\"}[$__rate_interval])))",
+          "legendFormat": "p95",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"cross-poker/cross-poker\", http_route=~\"/api/.*\"}[$__rate_interval])))",
+          "legendFormat": "p99",
+          "range": true,
+          "instant": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms",
+          "unit": "s",
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 2,
             "fillOpacity": 15,
+            "lineWidth": 2,
             "showPoints": "never",
-            "spanNulls": true
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           },
           "color": {
             "mode": "palette-classic"
@@ -925,7 +1452,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#73bf69"
+                  "fixedColor": "#50b070"
                 }
               }
             ]
@@ -940,7 +1467,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#f2cc0c"
+                  "fixedColor": "#e0b040"
                 }
               }
             ]
@@ -955,7 +1482,364 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#f2495c"
+                  "fixedColor": "#e05050"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Requisições por minuto",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 35
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_response_status_code=~\"[23]..\"}[$__rate_interval])) * 60",
+          "legendFormat": "2xx/3xx",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_response_status_code=~\"4..\"}[$__rate_interval])) * 60",
+          "legendFormat": "4xx",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_response_status_code=~\"5..\"}[$__rate_interval])) * 60",
+          "legendFormat": "5xx",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "2xx/3xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50b070"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "4xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0b040"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "5xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e05050"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Ações do jogo — latência p95",
+      "description": "Jogada, Descarte e Troca: o tempo que o jogador espera depois de clicar.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{job=\"cross-poker/cross-poker\", http_route=~\"/api/games/\\\\[gameId\\\\]/(meld|discard|swap/.*)\"}[$__rate_interval])))",
+          "legendFormat": "{{http_route}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Postgres — consultas (p95) e pool",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(db_client_operation_duration_seconds_bucket{job=\"cross-poker/cross-poker\"}[$__rate_interval])))",
+          "legendFormat": "consulta p95",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Event loop",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 51
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(nodejs_eventloop_delay_mean_seconds{job=\"cross-poker/cross-poker\"})",
+          "legendFormat": "média",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(nodejs_eventloop_delay_p99_seconds{job=\"cross-poker/cross-poker\"})",
+          "legendFormat": "p99",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "média"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50b070"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p99"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e05050"
                 }
               }
             ]
@@ -977,146 +1861,57 @@
     {
       "id": 28,
       "type": "timeseries",
-      "title": "Requisições por minuto",
-      "description": "Volume de requisições por classe de resposta.",
+      "title": "Tempo real",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 29,
-        "w": 12,
-        "h": 8
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 51
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(created_at, $__interval), count(*) FILTER (WHERE status < 400) * 60000.0 / $__interval_ms AS \"2xx/3xx\", count(*) FILTER (WHERE status BETWEEN 400 AND 499) * 60000.0 / $__interval_ms AS \"4xx\", count(*) FILTER (WHERE status >= 500) * 60000.0 / $__interval_ms AS \"5xx\" FROM request_metrics WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1"
+          "expr": "sum(realtime_sse_connections{job=\"cross-poker/cross-poker\"})",
+          "legendFormat": "streams SSE",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (channel_type) (rate(realtime_published_total{job=\"cross-poker/cross-poker\"}[$__rate_interval])) * 60",
+          "legendFormat": "eventos/min · {{channel_type}}",
+          "range": true,
+          "instant": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqpm",
+          "unit": "none",
           "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 70,
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
             "showPoints": "never",
             "spanNulls": true,
             "stacking": {
-              "mode": "normal",
+              "mode": "none",
               "group": "A"
             }
-          },
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "2xx/3xx"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#73bf69"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "4xx"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#f2cc0c"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "5xx"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#f2495c"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 31,
-      "type": "timeseries",
-      "title": "Atraso do event loop",
-      "description": "Quanto o event loop do Node demora a atender (média e p99 de cada amostra).",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 37,
-        "w": 8,
-        "h": 9
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(created_at, $__interval), instance || ' · média' AS metric, avg(event_loop_lag_mean_ms) AS value FROM runtime_metrics WHERE $__timeFilter(created_at) GROUP BY 1, 2 UNION ALL SELECT $__timeGroupAlias(created_at, $__interval), instance || ' · p99' AS metric, max(event_loop_lag_p99_ms) AS value FROM runtime_metrics WHERE $__timeFilter(created_at) GROUP BY 1, 2 ORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 15,
-            "showPoints": "never",
-            "spanNulls": true
           },
           "color": {
             "mode": "palette-classic"
@@ -1137,31 +1932,44 @@
       }
     },
     {
-      "id": 33,
+      "id": 29,
       "type": "timeseries",
-      "title": "Streams SSE e pool do Postgres",
-      "description": "Conexões de tempo real abertas e conexões do pool do app com o Postgres (em espera > 0 = pool saturado).",
+      "title": "Pool de conexões do Postgres",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 8,
-        "y": 37,
+        "h": 8,
         "w": 8,
-        "h": 9
+        "x": 16,
+        "y": 51
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(created_at, $__interval), sum(sse_connections) AS \"Streams SSE\", sum(db_pool_total) AS \"Pool: total\", sum(db_pool_idle) AS \"Pool: ociosas\", sum(db_pool_waiting) AS \"Pool: em espera\" FROM (SELECT created_at, instance, sse_connections, db_pool_total, db_pool_idle, db_pool_waiting FROM runtime_metrics WHERE $__timeFilter(created_at)) samples GROUP BY 1 ORDER BY 1"
+          "expr": "sum by (db_client_connection_state) (db_client_connection_count{job=\"cross-poker/cross-poker\"})",
+          "legendFormat": "{{db_client_connection_state}}",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(db_client_connection_pending_requests{job=\"cross-poker/cross-poker\"})",
+          "legendFormat": "esperando",
+          "range": true,
+          "instant": false
         }
       ],
       "fieldConfig": {
@@ -1169,10 +1977,14 @@
           "unit": "none",
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 2,
             "fillOpacity": 15,
+            "lineWidth": 2,
             "showPoints": "never",
-            "spanNulls": true
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           },
           "color": {
             "mode": "palette-classic"
@@ -1182,14 +1994,44 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Pool: em espera"
+              "options": "idle"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#f2495c"
+                  "fixedColor": "#50b070"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "used"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0b040"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "esperando"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e05050"
                 }
               }
             ]
@@ -1209,31 +2051,172 @@
       }
     },
     {
-      "id": 34,
-      "type": "stat",
-      "title": "Postgres",
-      "description": "Estado do banco agora: conexões abertas, taxa de acerto do cache e deadlocks desde o último reset de estatísticas.",
+      "id": 30,
+      "type": "table",
+      "title": "Rotas mais lentas",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 16,
-        "y": 37,
-        "w": 8,
-        "h": 9
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 59
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT numbackends AS \"Conexões\", round(100.0 * blks_hit / nullif(blks_hit + blks_read, 0), 2) AS \"Cache hit (%)\", deadlocks AS \"Deadlocks\" FROM pg_stat_database WHERE datname = current_database()"
+          "expr": "round(sum by (http_request_method, http_route) (increase(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\"}[$__range])))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.5, sum by (le, http_request_method, http_route) (rate(http_server_request_duration_seconds_bucket{job=\"cross-poker/cross-poker\"}[$__range]))) * 1000",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le, http_request_method, http_route) (rate(http_server_request_duration_seconds_bucket{job=\"cross-poker/cross-poker\"}[$__range]))) * 1000",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "http_request_method": "Método",
+              "http_route": "Rota",
+              "Value #A": "Requisições",
+              "Value #B": "p50 (ms)",
+              "Value #C": "p95 (ms)"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "p95 (ms)",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "p.*\\(ms\\)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requisições"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 31,
+      "type": "row",
+      "title": "Infraestrutura",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 67
+      },
+      "panels": []
+    },
+    {
+      "id": 32,
+      "type": "stat",
+      "title": "Postgres",
+      "description": "1 = o exporter do Alloy alcança o banco.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 0,
+        "y": 68
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(pg_up)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -1246,15 +2229,147 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "center",
-        "orientation": "vertical"
+        "textMode": "value",
+        "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "thresholds"
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#e05050",
+                "value": null
+              },
+              {
+                "color": "#50b070",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 33,
+      "type": "stat",
+      "title": "Redis",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 3,
+        "y": 68
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(redis_up)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#e05050",
+                "value": null
+              },
+              {
+                "color": "#50b070",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 34,
+      "type": "stat",
+      "title": "Conexões no Postgres",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 6,
+        "y": 68
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(pg_stat_database_numbackends{datname!~\"template.*|postgres\"})",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#e0b040"
           },
           "thresholds": {
             "mode": "absolute",
@@ -1270,81 +2385,32 @@
       }
     },
     {
-      "id": 32,
-      "type": "table",
-      "title": "Rotas mais lentas",
-      "description": "Por rota no período: volume, latência e respostas 5xx. Ordenado pelo p95.",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 46,
-        "w": 24,
-        "h": 9
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT method AS \"Método\", route AS \"Rota\", count(*) AS \"Requisições\", round(percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::numeric, 1) AS \"p50 (ms)\", round(percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms)::numeric, 1) AS \"p95 (ms)\", round(max(duration_ms)::numeric, 1) AS \"Máx (ms)\", count(*) FILTER (WHERE status >= 500) AS \"5xx\" FROM request_metrics WHERE $__timeFilter(created_at) GROUP BY 1, 2 ORDER BY 5 DESC LIMIT 20"
-        }
-      ],
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
       "id": 35,
-      "type": "row",
-      "title": "Erros",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 55,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 36,
       "type": "stat",
-      "title": "Respostas 5xx",
-      "description": "Respostas com erro do servidor no período.",
+      "title": "Cache hit do Postgres",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 56,
-        "w": 6,
-        "h": 4
+        "h": 4,
+        "w": 4,
+        "x": 10,
+        "y": 68
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) AS value FROM request_metrics WHERE status >= 500 AND $__timeFilter(created_at)"
+          "expr": "sum(rate(pg_stat_database_blks_hit[5m])) / (sum(rate(pg_stat_database_blks_hit[5m])) + sum(rate(pg_stat_database_blks_read[5m])))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -1357,25 +2423,152 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#e0b040",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 36,
+      "type": "stat",
+      "title": "Deadlocks",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 14,
+        "y": 68
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "round(sum(increase(pg_stat_database_deadlocks[$__range]))) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
         "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "thresholds"
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#73bf69",
+                "color": "#50b070",
                 "value": null
               },
               {
-                "color": "#f2495c",
+                "color": "#e05050",
                 "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 37,
+      "type": "stat",
+      "title": "Memória do Redis",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 17,
+        "y": 68
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(redis_memory_used_bytes)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#e0b040",
+                "value": null
               }
             ]
           }
@@ -1384,100 +2577,32 @@
       }
     },
     {
-      "id": 37,
-      "type": "stat",
-      "title": "Taxa de erro da API",
-      "description": "Percentual de respostas 5xx entre as requisições /api no período.",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 56,
-        "w": 6,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT coalesce(100.0 * count(*) FILTER (WHERE status >= 500) / nullif(count(*), 0), 0) AS value FROM request_metrics WHERE route LIKE '/api/%' AND $__timeFilter(created_at)"
-        }
-      ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "justifyMode": "center"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#73bf69",
-                "value": null
-              },
-              {
-                "color": "#f2cc0c",
-                "value": 1
-              },
-              {
-                "color": "#f2495c",
-                "value": 5
-              }
-            ]
-          },
-          "decimals": 2
-        },
-        "overrides": []
-      }
-    },
-    {
       "id": 38,
       "type": "stat",
-      "title": "Exceções registradas",
-      "description": "Erros capturados no servidor no período (rotas, renderização, rotinas e processo).",
+      "title": "Clientes no Redis",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 56,
-        "w": 6,
-        "h": 4
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 68
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) AS value FROM app_errors WHERE $__timeFilter(created_at)"
+          "expr": "max(redis_connected_clients)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
         }
       ],
       "options": {
@@ -1490,25 +2615,22 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto",
+        "textMode": "value",
         "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "#e0b040"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#73bf69",
+                "color": "#e0b040",
                 "value": null
-              },
-              {
-                "color": "#f2495c",
-                "value": 1
               }
             ]
           }
@@ -1518,128 +2640,113 @@
     },
     {
       "id": 39,
-      "type": "stat",
-      "title": "Respostas 4xx",
-      "description": "Requisições recusadas no período (jogada inválida, sala cheia, sem sessão, 404…). Um salto costuma indicar bug no front.",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
-      },
-      "gridPos": {
-        "x": 18,
-        "y": 56,
-        "w": 6,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT count(*) AS value FROM request_metrics WHERE status BETWEEN 400 AND 499 AND $__timeFilter(created_at)"
-        }
-      ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "justifyMode": "center"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#e0b040",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 40,
       "type": "timeseries",
-      "title": "Erros ao longo do tempo",
-      "description": "Respostas 5xx e exceções registradas por intervalo.",
+      "title": "CPU por container",
+      "description": "Em núcleos (1 = 100% de um núcleo).",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 60,
+        "h": 8,
         "w": 12,
-        "h": 8
+        "x": 0,
+        "y": 72
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(created_at, $__interval), 'Respostas 5xx' AS metric, count(*) AS value FROM request_metrics WHERE status >= 500 AND $__timeFilter(created_at) GROUP BY 1, 2 UNION ALL SELECT $__timeGroupAlias(created_at, $__interval), 'Exceções (' || source || ')' AS metric, count(*) AS value FROM app_errors WHERE $__timeFilter(created_at) GROUP BY 1, 2 ORDER BY 1"
+          "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name=~\"cross-poker-.*\"}[$__rate_interval]))",
+          "legendFormat": "{{name}}",
+          "range": true,
+          "instant": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "percentunit",
           "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 70,
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
             "showPoints": "never",
             "spanNulls": true,
             "stacking": {
-              "mode": "normal",
+              "mode": "none",
               "group": "A"
             }
           },
           "color": {
             "mode": "palette-classic"
-          },
-          "decimals": 0
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Respostas 5xx"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#f2495c"
-                }
-              }
-            ]
           }
-        ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 40,
+      "type": "timeseries",
+      "title": "Memória por container",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 72
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (name) (container_memory_working_set_bytes{name=~\"cross-poker-.*\"})",
+          "legendFormat": "{{name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
       },
       "options": {
         "legend": {
@@ -1655,30 +2762,746 @@
     },
     {
       "id": 41,
-      "type": "table",
-      "title": "Erros por rota",
-      "description": "Rotas com respostas 4xx/5xx no período.",
+      "type": "timeseries",
+      "title": "Postgres — transações por segundo",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 60,
+        "h": 8,
         "w": 12,
-        "h": 8
+        "x": 0,
+        "y": 80
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT method AS \"Método\", route AS \"Rota\", count(*) FILTER (WHERE status >= 500) AS \"5xx\", count(*) FILTER (WHERE status BETWEEN 400 AND 499) AS \"4xx\", count(*) AS \"Requisições\", round(100.0 * count(*) FILTER (WHERE status >= 500) / count(*), 2) AS \"% 5xx\" FROM request_metrics WHERE $__timeFilter(created_at) GROUP BY 1, 2 HAVING count(*) FILTER (WHERE status >= 400) > 0 ORDER BY 3 DESC, 4 DESC LIMIT 20"
+          "expr": "sum(rate(pg_stat_database_xact_commit{datname!~\"template.*|postgres\"}[$__rate_interval]))",
+          "legendFormat": "commits",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(pg_stat_database_xact_rollback{datname!~\"template.*|postgres\"}[$__rate_interval]))",
+          "legendFormat": "rollbacks",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "commits"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50b070"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rollbacks"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e05050"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 42,
+      "type": "timeseries",
+      "title": "Redis — comandos por segundo",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 80
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(redis_commands_processed_total[$__rate_interval]))",
+          "legendFormat": "comandos",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 43,
+      "type": "row",
+      "title": "Erros",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 88
+      },
+      "panels": []
+    },
+    {
+      "id": 44,
+      "type": "stat",
+      "title": "Respostas 5xx",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 89
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "round(sum(increase(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_response_status_code=~\"5..\"}[$__range]))) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#50b070",
+                "value": null
+              },
+              {
+                "color": "#e05050",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 45,
+      "type": "stat",
+      "title": "Taxa de erro da API",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 89
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(sum(increase(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_route=~\"/api/.*\", http_response_status_code=~\"5..\"}[$__range])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_route=~\"/api/.*\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#50b070",
+                "value": null
+              },
+              {
+                "color": "#e0b040",
+                "value": 0.005
+              },
+              {
+                "color": "#e05050",
+                "value": 0.01
+              }
+            ]
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 46,
+      "type": "stat",
+      "title": "Exceções registradas",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 89
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "round(sum(increase(app_errors_total{job=\"cross-poker/cross-poker\"}[$__range]))) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#50b070",
+                "value": null
+              },
+              {
+                "color": "#e05050",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 47,
+      "type": "stat",
+      "title": "Recusadas pelo rate limit",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 89
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "round(sum(increase(cross_poker_rate_limited_total{job=\"cross-poker/cross-poker\"}[$__range]))) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#e0b040"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#e0b040",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 48,
+      "type": "timeseries",
+      "title": "Erros ao longo do tempo",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 93
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_response_status_code=~\"5..\"}[$__interval]))",
+          "legendFormat": "Respostas 5xx",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (error_source) (increase(app_errors_total{job=\"cross-poker/cross-poker\"}[$__interval]))",
+          "legendFormat": "Exceções · {{error_source}}",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(cross_poker_rate_limited_total{job=\"cross-poker/cross-poker\"}[$__interval]))",
+          "legendFormat": "429",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "429"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0b040"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^Exceções.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e8803a"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Respostas 5xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e05050"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 49,
+      "type": "table",
+      "title": "Erros por rota",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cross-poker-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 93
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "round(sum by (http_request_method, http_route) (increase(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_response_status_code=~\"5..\"}[$__range]))) > 0",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cross-poker-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "round(sum by (http_request_method, http_route) (increase(http_server_request_duration_seconds_count{job=\"cross-poker/cross-poker\", http_response_status_code=~\"4..\"}[$__range]))) > 0",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "http_request_method": "Método",
+              "http_route": "Rota",
+              "Value #A": "5xx",
+              "Value #B": "4xx"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "5xx",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "[45]xx"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 50,
+      "type": "logs",
+      "title": "Últimos erros",
+      "description": "Exceções com a stack (abra a linha). O campo trace_id leva ao trace da requisição no Tempo.",
+      "datasource": {
+        "type": "loki",
+        "uid": "cross-poker-loki"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 101
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "cross-poker-loki"
+          },
+          "editorMode": "code",
+          "expr": "{service_name=\"cross-poker\"} | severity_text=\"ERROR\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false
+      }
+    },
+    {
+      "id": 51,
+      "type": "table",
+      "title": "Traces com erro",
+      "description": "Guardados sempre pela amostragem do Alloy. Clique no trace para abrir a cascata.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "cross-poker-tempo"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 110
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "cross-poker-tempo"
+          },
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"cross-poker\" && status = error }",
+          "limit": 20,
+          "tableType": "traces"
         }
       ],
       "options": {
@@ -1691,31 +3514,31 @@
       }
     },
     {
-      "id": 42,
+      "id": 52,
       "type": "table",
-      "title": "Últimos erros",
-      "description": "Exceções capturadas no servidor (mais recentes primeiro). A pilha completa fica na coluna stack de app_errors.",
+      "title": "Requisições lentas (> 500 ms)",
+      "description": "",
       "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "cross-poker-postgres"
+        "type": "tempo",
+        "uid": "cross-poker-tempo"
       },
       "gridPos": {
-        "x": 0,
-        "y": 68,
-        "w": 24,
-        "h": 10
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 110
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "cross-poker-postgres"
+            "type": "tempo",
+            "uid": "cross-poker-tempo"
           },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT created_at AS \"Quando\", source AS \"Origem\", method AS \"Método\", route AS \"Rota\", message AS \"Mensagem\", digest AS \"Digest\" FROM app_errors WHERE $__timeFilter(created_at) ORDER BY created_at DESC LIMIT 100"
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"cross-poker\" && kind = server && duration > 500ms }",
+          "limit": 20,
+          "tableType": "traces"
         }
       ],
       "options": {
@@ -1724,20 +3547,7 @@
       },
       "fieldConfig": {
         "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Mensagem"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 700
-              }
-            ]
-          }
-        ]
+        "overrides": []
       }
     }
   ]

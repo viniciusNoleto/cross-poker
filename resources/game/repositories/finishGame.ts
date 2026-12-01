@@ -10,6 +10,13 @@ import { EGameStatus } from '../enums/EGameStatus';
 import { ERoomStatus } from '../../room/enums/ERoomStatus';
 import type { EFinishReason } from '../enums/EFinishReason';
 
+// What the callers get back when an action ended the Partida (metrics/logs: libs/gameMetrics.ts).
+export type FinishedGameSummary = {
+  reason: `${EFinishReason}`;
+  players: Array<{ seat: number; score: number }>;
+  startedAt: Date | null;
+};
+
 export async function finishGameRepository({ gameId, roomId, players, reason }: {
   gameId: number;
   roomId: number;

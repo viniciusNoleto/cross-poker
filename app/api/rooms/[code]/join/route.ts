@@ -1,5 +1,7 @@
+import 'server-only';
+
 import { setRoomSessionCookie } from '@/libs/session';
-import { publish } from '@/libs/realtime';
+import { publish } from '@/libs/realtimeHub';
 import { checkRoomExpiry } from '@/libs/roomExpiry';
 import { isRoomExpired, roomTiming } from '@/resources/room/models/RoomExpiry';
 import { ERoomStatus } from '@/resources/room/enums/ERoomStatus';
@@ -9,10 +11,16 @@ import { getCurrentRoomPlayerRepository } from '@/resources/room/repositories/ge
 import { createRoomPlayerRepository } from '@/resources/room/repositories/createRoomPlayer';
 import { NextResponse } from 'next/server';
 import { reportError } from '@/libs/observability';
+import { gameMetrics } from '@/libs/gameMetrics';
 import { TOTAL_SEATS } from '@/src/shared/constants/game';
+import { isRateLimited, rateLimitResponse } from '@/libs/rateLimiter';
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'POST /api/rooms/[code]/join' });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { code } = await params;
     const roomCode = code.toUpperCase();
     const body = await request.json();
@@ -65,6 +73,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     await setRoomSessionCookie(roomCode, sessionToken);
 
     publish(`room:${roomCode}`);
+
+    gameMetrics.roomJoined();
 
     return NextResponse.json({
       success: true,

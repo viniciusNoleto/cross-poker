@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { integer, jsonb, pgTable, serial, uniqueIndex } from 'drizzle-orm/pg-core';
 import { games } from './games';
 

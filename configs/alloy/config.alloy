@@ -1,0 +1,175 @@
+// Grafana Alloy — coletor único da observabilidade do Cross Poker.
+//
+//   app (OTLP/HTTP :4318) ─┬─ traces ─► amostragem por cauda ─► Tempo
+//                          ├─ métricas ──────────────────────► Prometheus (remote write)
+//                          └─ logs ──────────────────────────► Loki (OTLP)
+//   Postgres, Redis e containers (cAdvisor) ─ exporters embutidos ─► Prometheus
+//
+// Variáveis vêm do `environment` do serviço cross-poker-alloy nos docker-compose.*.yml.
+// UI de depuração do Alloy: porta 12345 do container (não publicada).
+
+// ---------------------------------------------------------------- recepção OTLP (app Next)
+
+otelcol.receiver.otlp "app" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    metrics = [otelcol.processor.batch.default.input]
+    logs    = [otelcol.processor.batch.default.input]
+    traces  = [otelcol.processor.tail_sampling.default.input]
+  }
+}
+
+// Guarda 100% dos traces com erro ou lentos e uma amostra do resto. A decisão é tomada com o trace
+// inteiro (`decision_wait`), então um erro num span filho preserva a requisição toda.
+otelcol.processor.tail_sampling "default" {
+  decision_wait = "10s"
+
+  policy {
+    name = "erros"
+    type = "status_code"
+
+    status_code {
+      status_codes = ["ERROR"]
+    }
+  }
+
+  policy {
+    name = "lentos"
+    type = "latency"
+
+    latency {
+      threshold_ms = 500
+    }
+  }
+
+  policy {
+    name = "amostra"
+    type = "probabilistic"
+
+    probabilistic {
+      sampling_percentage = 20
+    }
+  }
+
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    metrics = [otelcol.exporter.prometheus.default.input]
+    logs    = [otelcol.exporter.otlphttp.loki.input]
+    traces  = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+// ---------------------------------------------------------------- destinos
+
+otelcol.exporter.prometheus "default" {
+  forward_to = [prometheus.remote_write.default.receiver]
+}
+
+prometheus.remote_write "default" {
+  endpoint {
+    url            = "http://cross-poker-prometheus:9090/api/v1/write"
+    send_exemplars = true
+  }
+}
+
+otelcol.exporter.otlphttp "loki" {
+  client {
+    endpoint = "http://cross-poker-loki:3100/otlp"
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "cross-poker-tempo:4317"
+
+    tls {
+      insecure = true
+    }
+  }
+}
+
+// ---------------------------------------------------------------- infraestrutura (exporters embutidos)
+
+// Estatísticas do Postgres (pg_stat_*): conexões, transações, cache, deadlocks, locks. Só leitura de
+// views de sistema — nenhuma tabela do jogo é consultada.
+prometheus.exporter.postgres "app" {
+  data_source_names = [string.format(
+    "postgresql://%s:%s@cross-poker-postgres:5432/%s?sslmode=disable",
+    encoding.url_encode(sys.env("POSTGRES_USER")),
+    encoding.url_encode(sys.env("POSTGRES_PASSWORD")),
+    encoding.url_encode(sys.env("POSTGRES_DB")),
+  )]
+}
+
+prometheus.scrape "postgres" {
+  targets         = prometheus.exporter.postgres.app.targets
+  forward_to      = [prometheus.remote_write.default.receiver]
+  scrape_interval = "30s"
+  job_name        = "postgres"
+}
+
+prometheus.exporter.redis "app" {
+  redis_addr = "cross-poker-redis:6379"
+}
+
+prometheus.scrape "redis" {
+  targets         = prometheus.exporter.redis.app.targets
+  forward_to      = [prometheus.remote_write.default.receiver]
+  scrape_interval = "30s"
+  job_name        = "redis"
+}
+
+// CPU, memória e rede de cada container (lê o cgroup e o Docker do host pelos volumes do serviço).
+// `store_container_labels = false`: senão o cAdvisor vira cada label E variável de ambiente dos
+// containers (inclusive senhas do .env) em label de métrica.
+prometheus.exporter.cadvisor "containers" {
+  docker_only            = true
+  storage_duration       = "2m"
+  store_container_labels = false
+}
+
+discovery.relabel "cadvisor" {
+  targets = prometheus.exporter.cadvisor.containers.targets
+}
+
+prometheus.scrape "cadvisor" {
+  targets         = discovery.relabel.cadvisor.output
+  forward_to      = [prometheus.relabel.cadvisor.receiver]
+  scrape_interval = "30s"
+  job_name        = "cadvisor"
+}
+
+// Só os containers do projeto e só as séries usadas no painel (o cAdvisor expõe centenas).
+prometheus.relabel "cadvisor" {
+  forward_to = [prometheus.remote_write.default.receiver]
+
+  rule {
+    source_labels = ["name"]
+    regex         = "cross-poker-.*"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_(cpu_usage_seconds_total|memory_working_set_bytes|network_(receive|transmit)_bytes_total|spec_memory_limit_bytes|last_seen)"
+    action        = "keep"
+  }
+}
+
+// Saúde do próprio Alloy (filas, exportações com falha).
+prometheus.exporter.self "alloy" { }
+
+prometheus.scrape "alloy" {
+  targets         = prometheus.exporter.self.alloy.targets
+  forward_to      = [prometheus.remote_write.default.receiver]
+  scrape_interval = "60s"
+  job_name        = "alloy"
+}

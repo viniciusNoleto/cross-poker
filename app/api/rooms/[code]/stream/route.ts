@@ -1,8 +1,15 @@
-import { subscribe } from '@/libs/realtime';
+import 'server-only';
+
+import { subscribe } from '@/libs/realtimeHub';
+import { isRateLimited, rateLimitResponse, READ_RATE_LIMIT } from '@/libs/rateLimiter';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
+  const retryAfter = await isRateLimited({ scope: 'GET /api/rooms/[code]/stream', ...READ_RATE_LIMIT });
+
+  if (retryAfter) return rateLimitResponse(retryAfter);
+
   const { code } = await params;
   const roomCode = code.toUpperCase();
   const channel = `room:${roomCode}`;

@@ -3,7 +3,7 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 import { db } from '../../../db/client';
 import { gameActions, gamePlayers, games } from '../../../db/schema';
-import { finishGameRepository } from './finishGame';
+import { finishGameRepository, type FinishedGameSummary } from './finishGame';
 import { getGamePlayersRepository, type GamePlayerRow } from './getGamePlayers';
 import type { GameRow } from './getGameById';
 import { EActionType } from '../enums/EActionType';
@@ -17,6 +17,7 @@ import { gameEndReason, nextSeatWithAction } from '../models/Turn';
 // updates the player, writes the `game_actions` row (the feed every client animates from, all
 // at the same time) and closes the turn (finish or next seat). Runs inside a transaction.
 // The draw source must already be validated (`drawSourceError`, models/Draw.ts).
+// Returns the end-of-game summary when this action finished the Partida (else `null`).
 export async function resolveActionWithDrawRepository({ game, gamePlayer, actionType, cards, source, playerChanges, details }: {
   game: GameRow;
   gamePlayer: GamePlayerRow;
@@ -28,7 +29,7 @@ export async function resolveActionWithDrawRepository({ game, gamePlayer, action
   playerChanges: Partial<Pick<GamePlayerRow, 'melds_remaining' | 'discards_remaining' | 'score'>>;
   // Action-specific `game_actions` payload (e.g. combo/points for a Jogada).
   details: Record<string, unknown>;
-}) {
+}): Promise<FinishedGameSummary | null> {
   const { drawnCards, newDeck, newDiscard, newMeldPile } = drawCards({
     deck: game.deck as string[],
     discard: game.discard as string[],
@@ -44,7 +45,7 @@ export async function resolveActionWithDrawRepository({ game, gamePlayer, action
   const newHand = [...(gamePlayer.hand as string[]).filter((cardId) => !played.has(cardId)), ...drawnCards];
   const now = new Date();
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<FinishedGameSummary | null> => {
     await tx.update(gamePlayers)
       .set({ ...playerChanges, hand: newHand })
       .where(eq(gamePlayers.id, gamePlayer.id));
@@ -68,12 +69,16 @@ export async function resolveActionWithDrawRepository({ game, gamePlayer, action
 
     if (endReason) {
       await finishGameRepository({ gameId: game.id, roomId: game.room_id, players: allPlayers, reason: endReason }, tx);
-    } else {
-      const nextSeat = nextSeatWithAction(game.current_seat, allPlayers);
 
-      await tx.update(games)
-        .set({ current_seat: nextSeat ?? game.current_seat })
-        .where(eq(games.id, game.id));
+      return { reason: endReason, players: allPlayers, startedAt: game.created_at };
     }
+
+    const nextSeat = nextSeatWithAction(game.current_seat, allPlayers);
+
+    await tx.update(games)
+      .set({ current_seat: nextSeat ?? game.current_seat })
+      .where(eq(games.id, game.id));
+
+    return null;
   });
 }

@@ -1,12 +1,21 @@
-import { publish } from '@/libs/realtime';
+import 'server-only';
+
+import { publish } from '@/libs/realtimeHub';
 import { IPendingSwap } from '@/resources/game/models/Swap';
 import { getCurrentGamePlayerRepository } from '@/resources/game/repositories/getCurrentGamePlayer';
 import { chooseSwapRepository } from '@/resources/game/repositories/chooseSwap';
 import { NextResponse } from 'next/server';
 import { reportError } from '@/libs/observability';
+import { gameMetrics } from '@/libs/gameMetrics';
+import { EActionType } from '@/resources/game/enums/EActionType';
+import { isRateLimited, rateLimitResponse } from '@/libs/rateLimiter';
 
 export async function POST(request: Request, { params }: { params: Promise<{ gameId: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'POST /api/games/[gameId]/swap/choose' });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { gameId: gameIdParam } = await params;
     const gameId = Number(gameIdParam);
     const body = await request.json();
@@ -69,6 +78,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
     }
 
     publish(`game:${gameId}`);
+
+    if (outcome.kind === 'completed') {
+      gameMetrics.actionCompleted({ type: EActionType.SWAP, previousActionAt: outcome.previousActionAt });
+
+      if (outcome.finished) gameMetrics.gameFinished({ gameId, ...outcome.finished });
+    }
 
     return NextResponse.json({
       success: true,

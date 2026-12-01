@@ -1,4 +1,6 @@
-import { publish } from '@/libs/realtime';
+import 'server-only';
+
+import { publish } from '@/libs/realtimeHub';
 import { EGameStatus } from '@/resources/game/enums/EGameStatus';
 import { IPendingSwap } from '@/resources/game/models/Swap';
 import { getCurrentGamePlayerRepository } from '@/resources/game/repositories/getCurrentGamePlayer';
@@ -7,12 +9,17 @@ import { startSwapRepository } from '@/resources/game/repositories/startSwap';
 import { NextResponse } from 'next/server';
 import { reportError } from '@/libs/observability';
 import { TOTAL_SEATS } from '@/src/shared/constants/game';
+import { isRateLimited, rateLimitResponse } from '@/libs/rateLimiter';
 
 const MIN_QUANTITY = 1;
 const MAX_QUANTITY = 5;
 
 export async function POST(request: Request, { params }: { params: Promise<{ gameId: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'POST /api/games/[gameId]/swap/start' });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { gameId: gameIdParam } = await params;
     const gameId = Number(gameIdParam);
     const body = await request.json();

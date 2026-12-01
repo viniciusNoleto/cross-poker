@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { FELT_PALETTE } from '../shared/constants/colors';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -10,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#061f16',
-    theme_color: '#061f16',
+    background_color: FELT_PALETTE.night,
+    theme_color: FELT_PALETTE.night,
     categories: ['games', 'entertainment'],
     icons: [
       {

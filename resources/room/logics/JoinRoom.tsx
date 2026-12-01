@@ -29,7 +29,7 @@ export function useJoinRoomLogicData({ onSuccess }: { onSuccess: (state: IRoomSt
     onError: (err: any) => {
       notifications.show({
         title: 'Erro',
-        message: err?.message ? resolveApiMessage(err.message, 'pt-br') : 'Não foi possível entrar na sala. Tente novamente.',
+        message: err?.data?.message ? resolveApiMessage(err?.data?.message, 'pt-br') : 'Não foi possível entrar na sala. Tente novamente.',
         color: 'red',
       });
     },

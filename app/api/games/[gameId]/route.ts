@@ -1,9 +1,16 @@
+import 'server-only';
+
 import { getGameStateRepository } from '@/resources/game/repositories/getGameState';
 import { NextResponse } from 'next/server';
 import { reportError } from '@/libs/observability';
+import { isRateLimited, rateLimitResponse, READ_RATE_LIMIT } from '@/libs/rateLimiter';
 
 export async function GET(_request: Request, { params }: { params: Promise<{ gameId: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'GET /api/games/[gameId]', ...READ_RATE_LIMIT });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { gameId: gameIdParam } = await params;
     const gameId = Number(gameIdParam);
 

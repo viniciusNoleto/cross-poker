@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { publish, subscribe } from '@/libs/realtimeHub';
+import { localChannelStats, publish, subscribe } from '@/libs/realtimeHub';
 
 // Cliente Redis falso: guarda os handlers de 'message' para simular a entrega vinda do Redis.
 const redisInstances = vi.hoisted(() => [] as any[]);
@@ -81,22 +81,24 @@ describe('realtimeHub — com REDIS_URL, via Redis pub/sub', () => {
   beforeEach(() => {
     process.env.REDIS_URL = 'redis://fake:6379';
     redisInstances.length = 0;
-    delete (globalThis as any).__crossPokerRedis;
+    delete (globalThis as any).__crossPokerRedisClients;
   });
 
   afterEach(() => {
     delete process.env.REDIS_URL;
-    delete (globalThis as any).__crossPokerRedis;
+    delete (globalThis as any).__crossPokerRedisClients;
   });
 
-  it('publish manda ao Redis e não entrega localmente direto', () => {
+  it('publish manda ao Redis (com o instante da publicação, para medir o atraso) e não entrega localmente direto', () => {
     const listener = vi.fn();
     const off = subscribe('game:10', listener);
     const [publisher] = redisInstances;
+    const before = Date.now();
 
     publish('game:10');
 
-    expect(publisher.publish).toHaveBeenCalledWith('game:10', '1');
+    expect(publisher.publish).toHaveBeenCalledWith('game:10', expect.stringMatching(/^\d+$/));
+    expect(Number(publisher.publish.mock.calls[0][1])).toBeGreaterThanOrEqual(before);
     expect(listener).not.toHaveBeenCalled();
     off();
   });
@@ -108,12 +110,23 @@ describe('realtimeHub — com REDIS_URL, via Redis pub/sub', () => {
     const offB = subscribe('room:XYZ', other);
     const [, subscriber] = redisInstances;
 
-    subscriber.emit('message', 'room:ABC', '1');
+    subscriber.emit('message', 'room:ABC', String(Date.now()));
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(other).not.toHaveBeenCalled();
     offA();
     offB();
+  });
+
+  it('mensagem antiga (sem instante) ainda é entregue', () => {
+    const listener = vi.fn();
+    const off = subscribe('room:OLD', listener);
+    const [, subscriber] = redisInstances;
+
+    subscriber.emit('message', 'room:OLD', '1');
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    off();
   });
 
   it('assina o canal no Redis uma vez só e cancela quando o último sai', () => {
@@ -139,5 +152,24 @@ describe('realtimeHub — com REDIS_URL, via Redis pub/sub', () => {
 
     expect(redisInstances).toHaveLength(2);
     off();
+  });
+});
+
+describe('localChannelStats', () => {
+  it('conta streams abertos e canais ativos por tipo, sem expor ids', () => {
+    const offs = [
+      subscribe('room:STATS1', () => {}),
+      subscribe('room:STATS1', () => {}),
+      subscribe('game:9001', () => {}),
+    ];
+
+    const stats = localChannelStats();
+
+    expect(stats.listeners).toBeGreaterThanOrEqual(3);
+    expect(stats.channelsByType.room).toBeGreaterThanOrEqual(1);
+    expect(stats.channelsByType.game).toBeGreaterThanOrEqual(1);
+    expect(Object.keys(stats.channelsByType).every((type) => !type.includes(':'))).toBe(true);
+
+    offs.forEach((off) => off());
   });
 });

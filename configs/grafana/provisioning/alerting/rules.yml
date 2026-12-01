@@ -1,0 +1,298 @@
+# Regras de alerta do Cross Poker (Grafana Alerting, consultas no Prometheus).
+# Para receber os alertas, cadastre um ponto de contato (e-mail, Telegram, Discord...) em
+# Alerting > Contact points e aponte a política padrão para ele — nenhum vem configurado.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: cross-poker
+    folder: Cross Poker
+    interval: 1m
+    rules:
+      - uid: cp-app-down
+        title: 'App sem telemetria'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: 'absent_over_time(target_info{job="cross-poker/cross-poker"}[5m])'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: 'O app parou de mandar métricas há 5 min.'
+          description: 'Container cross-poker-front caído, travado ou sem acesso ao Alloy (OTEL_EXPORTER_OTLP_ENDPOINT).'
+        labels:
+          severity: critical
+
+      - uid: cp-api-error-rate
+        title: 'Taxa de erro 5xx da API acima de 5%'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: '(sum(rate(http_server_request_duration_seconds_count{job="cross-poker/cross-poker", http_route=~"/api/.*", http_response_status_code=~"5.."}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{job="cross-poker/cross-poker", http_route=~"/api/.*"}[5m]))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.05]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: 'Mais de 5% das chamadas à API estão falhando.'
+          description: 'Veja o painel Erros > Últimos erros e os traces com erro.'
+        labels:
+          severity: critical
+
+      - uid: cp-action-latency
+        title: 'Jogada/Descarte/Troca lentas'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: 'histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="cross-poker/cross-poker", http_route=~"/api/games/\\[gameId\\]/(meld|discard|swap/.*)"}[5m])))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [1]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: 'O p95 das ações do jogo passou de 1 s.'
+          description: 'Abra Desempenho > Requisições lentas: o trace mostra se o tempo foi no lock, no Postgres ou no Redis.'
+        labels:
+          severity: warning
+
+      - uid: cp-event-loop
+        title: 'Event loop do Node travando'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: 'max(nodejs_eventloop_delay_p99_seconds{job="cross-poker/cross-poker"})'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.25]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: 'O p99 do atraso do event loop passou de 250 ms.'
+          description: 'Algo síncrono e pesado no servidor (CPU do container, GC, JSON grande).'
+        labels:
+          severity: warning
+
+      - uid: cp-db-pool-wait
+        title: 'Pool do Postgres saturado'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: 'sum(db_client_connection_pending_requests{job="cross-poker/cross-poker"})'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: 'Consultas esperando conexão livre no pool há 5 min.'
+          description: 'Transações longas ou locks (FOR UPDATE) segurando conexões.'
+        labels:
+          severity: warning
+
+      - uid: cp-realtime-lag
+        title: 'Tempo real atrasado'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: 'histogram_quantile(0.95, sum by (le) (rate(realtime_delivery_lag_seconds_bucket{job="cross-poker/cross-poker"}[5m])))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [1]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: 'Eventos do SSE estão levando mais de 1 s (p95) do publish até a entrega.'
+          description: 'Redis sobrecarregado ou event loop do app travado.'
+        labels:
+          severity: warning
+
+      - uid: cp-postgres-down
+        title: 'Postgres inacessível'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: 'max(pg_up)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: 'O exporter do Alloy não alcança o Postgres.'
+          description: 'Container cross-poker-postgres caído ou sem conexões disponíveis.'
+        labels:
+          severity: critical
+
+      - uid: cp-redis-down
+        title: 'Redis inacessível'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: 'max(redis_up)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: 'O exporter do Alloy não alcança o Redis.'
+          description: 'Sem Redis, o tempo real entre processos e o rate limit param.'
+        labels:
+          severity: critical
+
+      - uid: cp-exceptions
+        title: 'Exceções em sequência'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: cross-poker-prometheus
+            model:
+              refId: A
+              expr: 'sum(increase(app_errors_total{job="cross-poker/cross-poker"}[10m]))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: 'Mais de 5 exceções registradas nos últimos 10 min.'
+          description: 'Veja o painel Erros > Últimos erros (Loki).'
+        labels:
+          severity: warning

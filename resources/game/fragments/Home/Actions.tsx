@@ -235,28 +235,28 @@ function RoomFragment() {
 
 const SHEETS = [
   {
-    id: 'jogada',
+    id: 'meld',
     name: 'Jogada',
     text: 'Jogue de uma a cinco cartas. O jogo acha a melhor combinação entre elas e só as cartas da combinação pontuam. Todas vão para o Bolo, viradas para cima, à vista de todos. Cada jogador tem cinco Jogadas por partida.',
     className: 'bg-gold text-gold-ink',
     Fragment: MeldFragment,
   },
   {
-    id: 'descarte',
+    id: 'discard',
     name: 'Descarte',
     text: 'Descarte de uma a cinco cartas viradas para baixo e compre a mesma quantidade, do Monte ou do topo do Descarte. Quem compra do Descarte leva o que os outros descartaram, e só ele vê essas cartas.',
     className: 'bg-paper text-ink',
     Fragment: DiscardFragment,
   },
   {
-    id: 'troca',
+    id: 'swap',
     name: 'Troca',
     text: 'No lugar de um Descarte, combine uma troca com o seu parceiro. Os dois escolhem as cartas em segredo, a troca acontece ao mesmo tempo e a outra dupla só fica sabendo que ela aconteceu.',
     className: 'bg-suit-red text-paper',
     Fragment: SwapFragment,
   },
   {
-    id: 'sala',
+    id: 'room',
     name: 'Sala',
     text: 'Sem cadastro e sem senha. Quem cria a sala recebe um código de seis letras, os amigos entram com um apelido e a partida começa quando os quatro lugares estiverem ocupados.',
     className: 'bg-felt-light text-paper',
@@ -267,13 +267,13 @@ const SHEETS = [
 export function HomeActions() {
   return (
     <section
-      id="jogadas"
+      id="actions"
       className="bg-felt-night text-paper pt-[clamp(96px,14vw,200px)]"
-      aria-labelledby="jogadas-titulo"
+      aria-labelledby="actions-title"
     >
       <div className="home-frame pb-12">
         <h2
-          id="jogadas-titulo"
+          id="actions-title"
           data-reveal
           className="font-display font-normal text-[clamp(2.5rem,1.4rem+3.6vw,4.5rem)] leading-[0.95] tracking-[-0.02em]"
         >
@@ -291,11 +291,11 @@ export function HomeActions() {
               id={sheet.id}
               className={`sheet ${sheet.className} grid grid-cols-1 md:grid-cols-12 md:min-h-[86dvh] min-h-[70dvh]`}
               style={{ '--sheet-index': index } as React.CSSProperties}
-              aria-labelledby={`${sheet.id}-titulo`}
+              aria-labelledby={`${sheet.id}-title`}
             >
               <div className="md:col-span-6 home-frame flex flex-col gap-6 md:gap-10 pb-10 md:pb-14">
                 <h3
-                  id={`${sheet.id}-titulo`}
+                  id={`${sheet.id}-title`}
                   className="font-display font-medium text-[1.75rem] md:text-[2.75rem] leading-none h-14 md:h-18 flex items-center"
                 >
                   {sheet.name}
@@ -306,7 +306,7 @@ export function HomeActions() {
                 </p>
               </div>
 
-              <div className="md:col-span-6 md:mt-18 flex min-h-95">
+              <div className="md:col-span-6 md:mt-24 flex min-h-95">
                 <sheet.Fragment />
               </div>
             </article>

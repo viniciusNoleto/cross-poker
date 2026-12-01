@@ -8,6 +8,9 @@ services:
       POSTGRES_HOST: cross-poker-postgres
       POSTGRES_PORT: 5432
       REDIS_URL: redis://cross-poker-redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://cross-poker-alloy:4318
+      OTEL_SERVICE_NAME: cross-poker
+      APP_ENV: ${APP_ENV:-production}
     build:
       dockerfile: ./configs/docker/node/Dockerfile.deploy
     networks:
@@ -55,9 +58,6 @@ services:
     image: grafana/grafana-oss:12.4.0
     restart: unless-stopped
     environment:
-      GF_CP_DB_NAME: ${POSTGRES_DB}
-      GF_CP_DB_USER: ${GRAFANA_DB_USER:-${POSTGRES_USER}}
-      GF_CP_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-${POSTGRES_PASSWORD}}
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?Defina GRAFANA_ROOT_URL no .env (URL pública do Grafana)}
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Defina GRAFANA_ADMIN_PASSWORD no .env}
@@ -80,8 +80,84 @@ services:
       - cross-poker-network
       - proxy
     depends_on:
-      cross-poker-postgres:
-        condition: service_healthy
+      - cross-poker-prometheus
+      - cross-poker-loki
+      - cross-poker-tempo
+
+  # ---------------------------------------------------------------- observabilidade (stack LGTM)
+  # O app manda traces, métricas e logs por OTLP ao Alloy, que distribui para Tempo, Prometheus e
+  # Loki; o Grafana lê os três. Nada disso toca as tabelas do jogo. Ver configs/{alloy,prometheus,loki,tempo}/.
+
+  cross-poker-alloy:
+    container_name: cross-poker-alloy
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=0.0.0.0:12345
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${ALLOY_DB_USER:-${POSTGRES_USER}}
+      POSTGRES_PASSWORD: ${ALLOY_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+    # cAdvisor embutido (CPU/memória/rede de cada container): precisa ver o Docker e os cgroups do host.
+    privileged: true
+    volumes:
+      - ./configs/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - cross-poker-network
+    depends_on:
+      - cross-poker-prometheus
+      - cross-poker-loki
+      - cross-poker-tempo
+
+  cross-poker-prometheus:
+    container_name: cross-poker-prometheus
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=14d
+      - --storage.tsdb.retention.size=2GB
+      - --web.enable-remote-write-receiver
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./configs/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - cross-poker-prometheus-data:/prometheus
+    networks:
+      - cross-poker-network
+
+  cross-poker-loki:
+    container_name: cross-poker-loki
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./configs/loki/loki.yml:/etc/loki/loki.yml:ro
+      - cross-poker-loki-data:/loki
+    networks:
+      - cross-poker-network
+
+  cross-poker-tempo:
+    container_name: cross-poker-tempo
+    image: grafana/tempo:3.1.1
+    restart: unless-stopped
+    command:
+      - -target=all
+      - -config.file=/etc/tempo/tempo.yml
+    volumes:
+      - ./configs/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - cross-poker-tempo-data:/var/tempo
+    networks:
+      - cross-poker-network
 
 networks:
   cross-poker-network:
@@ -96,3 +172,9 @@ volumes:
     name: cross-poker-postgres-data
   cross-poker-grafana-data:
     name: cross-poker-grafana-data
+  cross-poker-prometheus-data:
+    name: cross-poker-prometheus-data
+  cross-poker-loki-data:
+    name: cross-poker-loki-data
+  cross-poker-tempo-data:
+    name: cross-poker-tempo-data

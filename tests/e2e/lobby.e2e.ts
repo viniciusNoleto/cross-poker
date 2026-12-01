@@ -14,7 +14,7 @@ test.describe('Sala de espera', () => {
     // Anfitriã cria pela tela.
     const ana = await open();
 
-    await ana.goto('/#jogar');
+    await ana.goto('/#play');
     await ana.getByLabel('Seu nome').fill('Ana');
     await ana.getByRole('button', { name: 'Criar sala' }).click();
     await expect(ana).toHaveURL(/\/rooms\/[A-Z0-9]{6}$/);
@@ -59,7 +59,7 @@ test.describe('Sala de espera', () => {
 
   test('copiar o código da sala', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto('/#jogar');
+    await page.goto('/#play');
     await page.getByLabel('Seu nome').fill('Ana');
     await page.getByRole('button', { name: 'Criar sala' }).click();
     await expect(page).toHaveURL(/\/rooms\/[A-Z0-9]{6}$/);
@@ -73,7 +73,7 @@ test.describe('Sala de espera', () => {
 
   test('link de convite: o convidado só informa o nome e cai na sala', async ({ browser, baseURL, page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto('/#jogar');
+    await page.goto('/#play');
     await page.getByLabel('Seu nome').fill('Ana');
     await page.getByRole('button', { name: 'Criar sala' }).click();
     await expect(page).toHaveURL(/\/rooms\/[A-Z0-9]{6}$/);
@@ -134,7 +134,7 @@ test.describe('Sala de espera', () => {
     await page.getByLabel('Código da sala').fill(data.room.code);
     await page.getByRole('button', { name: 'Entrar na sala' }).click();
 
-    await expect(page).toHaveURL(/\/#jogar$/);
+    await expect(page).toHaveURL(/\/#play$/);
     await expect(page.getByText('Esta sala já está cheia.')).toBeVisible({ timeout: 5000 });
 
     await host.close();

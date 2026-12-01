@@ -1,11 +1,11 @@
-// Inactivity sweeper, started once per server process from `instrumentation.ts`. Every minute it:
-// - closes every Partida still being played whose last action (Jogada, Descarte, Troca or Compra —
-//   `games.last_action_at`, falling back to `created_at`) is older than 1 hour. The winner is decided
-//   by the score at that moment (tie → no winner), with `finish_reason = 'inactivity'`;
-// - deletes every Sala still waiting past its 10-minute limit (`closeExpiredRooms`, libs/roomExpiry.ts).
+import 'server-only';
+
+import { trace } from '@opentelemetry/api';
 import { publish } from './realtimeHub';
 import { closeExpiredRooms } from './roomExpiry';
 import { reportError } from './observability';
+import { gameMetrics } from './gameMetrics';
+import { log } from './telemetry';
 import { getStaleGamesRepository } from '../resources/game/repositories/getStaleGames';
 import { finishStaleGameRepository } from '../resources/game/repositories/finishStaleGame';
 
@@ -18,7 +18,9 @@ export async function closeStaleGames(): Promise<number> {
   const staleGames = await getStaleGamesRepository(threshold);
 
   for (const game of staleGames) {
-    await finishStaleGameRepository(game.id, threshold);
+    const finished = await finishStaleGameRepository(game.id, threshold);
+
+    if (finished) gameMetrics.gameFinished({ gameId: game.id, ...finished });
 
     publish(`game:${game.id}`);
   }
@@ -31,22 +33,34 @@ const globalForSweeper = globalThis as typeof globalThis & { __crossPokerStaleSw
 export function startStaleGameSweeper() {
   if (globalForSweeper.__crossPokerStaleSweeper) return;
 
-  async function sweep() {
-    try {
-      const closed = await closeStaleGames();
+  // Cada passada é um trace próprio (as consultas ao banco ficam penduradas nele).
+  function sweep() {
+    return trace.getTracer('cross-poker').startActiveSpan('sweeper.run', async (span) => {
+      const startedAt = Date.now();
 
-      if (closed > 0) console.log(`[stale-games] ${closed} partida(s) encerrada(s) por inatividade.`);
-    } catch (error) {
-      reportError(error, { source: 'sweeper', route: 'closeStaleGames' });
-    }
+      try {
+        const closed = await closeStaleGames();
 
-    try {
-      const closed = await closeExpiredRooms();
+        span.setAttribute('sweeper.games_closed', closed);
 
-      if (closed > 0) console.log(`[stale-rooms] ${closed} sala(s) excluída(s) por tempo de espera.`);
-    } catch (error) {
-      reportError(error, { source: 'sweeper', route: 'closeExpiredRooms' });
-    }
+        if (closed > 0) log('info', 'Partidas encerradas por inatividade', { 'sweeper.games_closed': closed });
+      } catch (error) {
+        reportError(error, { source: 'sweeper', route: 'closeStaleGames' });
+      }
+
+      try {
+        const closed = await closeExpiredRooms();
+
+        span.setAttribute('sweeper.rooms_closed', closed);
+
+        if (closed > 0) log('info', 'Salas excluídas por tempo de espera', { 'sweeper.rooms_closed': closed });
+      } catch (error) {
+        reportError(error, { source: 'sweeper', route: 'closeExpiredRooms' });
+      }
+
+      gameMetrics.sweeperRan(Date.now() - startedAt);
+      span.end();
+    });
   }
 
   globalForSweeper.__crossPokerStaleSweeper = setInterval(sweep, SWEEP_INTERVAL_MS);

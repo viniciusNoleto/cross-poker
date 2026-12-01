@@ -1,4 +1,6 @@
-import { publish } from '@/libs/realtime';
+import 'server-only';
+
+import { publish } from '@/libs/realtimeHub';
 import { getCurrentGamePlayerRepository } from '@/resources/game/repositories/getCurrentGamePlayer';
 import { resolveActionWithDrawRepository } from '@/resources/game/repositories/resolveActionWithDraw';
 import { drawSourceError } from '@/resources/game/models/Draw';
@@ -9,9 +11,15 @@ import { EActionType } from '@/resources/game/enums/EActionType';
 import { EDrawSource } from '@/resources/game/enums/EDrawSource';
 import { NextResponse } from 'next/server';
 import { reportError } from '@/libs/observability';
+import { gameMetrics } from '@/libs/gameMetrics';
+import { isRateLimited, rateLimitResponse } from '@/libs/rateLimiter';
 
 export async function POST(request: Request, { params }: { params: Promise<{ gameId: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'POST /api/games/[gameId]/meld' });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { gameId: gameIdParam } = await params;
     const gameId = Number(gameIdParam);
 
@@ -68,7 +76,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
     // Play + draw in a single step: the score only becomes visible (snapshot + `last_action`)
     // once the draw source is chosen, so every player sees the score animation at the same time.
     // See game-concept.md, "Compra junto com a ação".
-    await resolveActionWithDrawRepository({
+    const finished = await resolveActionWithDrawRepository({
       game,
       gamePlayer,
       actionType: EActionType.MELD,
@@ -89,6 +97,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ gam
     });
 
     publish(`game:${gameId}`);
+
+    gameMetrics.actionCompleted({ type: EActionType.MELD, previousActionAt: game.last_action_at ?? game.created_at });
+    gameMetrics.meldScored({ combo: type, points });
+
+    if (finished) gameMetrics.gameFinished({ gameId, ...finished });
 
     return NextResponse.json({
       success: true,

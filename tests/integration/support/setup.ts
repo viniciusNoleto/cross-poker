@@ -11,6 +11,7 @@ vi.mock('next/headers', async () => {
 
       return {
         get: (name: string) => (jar.values.has(name) ? { name, value: jar.values.get(name)! } : undefined),
+        getAll: () => [...jar.values.entries()].map(([name, value]) => ({ name, value })),
         set: (name: string, value: string, options: Record<string, unknown> = {}) => {
           jar.values.set(name, value);
           jar.options.set(name, options);

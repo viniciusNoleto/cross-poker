@@ -1,4 +1,6 @@
-import { publish } from '@/libs/realtime';
+import 'server-only';
+
+import { publish } from '@/libs/realtimeHub';
 import { checkRoomExpiry } from '@/libs/roomExpiry';
 import { isRoomExpired } from '@/resources/room/models/RoomExpiry';
 import { ERoomStatus } from '@/resources/room/enums/ERoomStatus';
@@ -9,6 +11,8 @@ import { getCurrentRoomPlayerRepository } from '@/resources/room/repositories/ge
 import { createGameRepository } from '@/resources/game/repositories/createGame';
 import { NextResponse } from 'next/server';
 import { reportError } from '@/libs/observability';
+import { gameMetrics } from '@/libs/gameMetrics';
+import { isRateLimited, rateLimitResponse } from '@/libs/rateLimiter';
 
 const TOTAL_PLAYERS = 4;
 const INITIAL_HAND_SIZE = 8;
@@ -17,6 +21,10 @@ const INITIAL_DISCARDS = 5;
 
 export async function POST(_request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
+    const retryAfter = await isRateLimited({ scope: 'POST /api/rooms/[code]/start' });
+
+    if (retryAfter) return rateLimitResponse(retryAfter);
+
     const { code } = await params;
     const roomCode = code.toUpperCase();
 
@@ -63,6 +71,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ co
     });
 
     publish(`room:${roomCode}`);
+
+    gameMetrics.gameStarted();
 
     return NextResponse.json({
       success: true,

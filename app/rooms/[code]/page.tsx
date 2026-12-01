@@ -1,3 +1,6 @@
+import 'server-only';
+
+import type { Metadata } from 'next';
 import { dehydrate, Hydrate } from '@tanstack/react-query';
 import { notFound, redirect } from 'next/navigation';
 import { getQueryClient, toQueryResponse } from '@/libs/queryClient';
@@ -6,6 +9,10 @@ import { GET_ROOM_KEY } from '@/resources/room/services/getRoom';
 import { ERoomStatus } from '@/resources/room/enums/ERoomStatus';
 import { RoomView } from './view';
 import { TOTAL_SEATS } from '@/src/shared/constants/game';
+
+export const metadata: Metadata = {
+  title: 'Sala de espera · Cross Poker',
+};
 
 // Sala de espera — só para quem faz parte dela. A page busca o detalhe no servidor, decide o acesso e
 // hidrata o cache para a view, que não repete a requisição ao montar (ver page-view-hydration.md).

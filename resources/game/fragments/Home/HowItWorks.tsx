@@ -44,14 +44,14 @@ const SLIP: SlipGroup[] = [
 export function HomeHowItWorks() {
   return (
     <section
-      id="como-se-joga"
+      id="how-to-play"
       className="felt-surface home-frame py-[clamp(96px,14vw,200px)] text-paper"
-      aria-labelledby="como-se-joga-titulo"
+      aria-labelledby="how-to-play-title"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-8 gap-y-14 items-start">
         <div className="lg:col-span-5 flex flex-col gap-7">
           <h2
-            id="como-se-joga-titulo"
+            id="how-to-play-title"
             data-reveal
             className="font-display font-normal text-[clamp(2.5rem,1.4rem+3.6vw,4.5rem)] leading-[0.95] tracking-[-0.02em]"
           >

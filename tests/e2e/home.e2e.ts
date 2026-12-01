@@ -9,13 +9,13 @@ test.describe('Home', () => {
 
     await page.getByRole('link', { name: 'Criar uma sala' }).click();
 
-    await expect(page).toHaveURL(/#jogar$/);
+    await expect(page).toHaveURL(/#play$/);
     await expect(page.getByRole('heading', { name: 'Puxe uma cadeira.' })).toBeInViewport();
     await expect(page.getByRole('button', { name: 'Criar sala' })).toBeVisible();
   });
 
   test('criar sala sem nome não envia nada', async ({ page }) => {
-    await page.goto('/#jogar');
+    await page.goto('/#play');
 
     let posted = false;
 
@@ -27,12 +27,12 @@ test.describe('Home', () => {
 
     // O campo é `required`: o navegador barra o envio antes mesmo da validação do formulário.
     expect(await page.getByLabel('Seu nome').evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
-    await expect(page).toHaveURL(/\/#jogar$/);
+    await expect(page).toHaveURL(/\/#play$/);
     expect(posted).toBe(false);
   });
 
   test('criar sala leva à sala de espera, com você como anfitrião', async ({ page }) => {
-    await page.goto('/#jogar');
+    await page.goto('/#play');
     await page.getByLabel('Seu nome').fill('Ana');
     await page.getByRole('button', { name: 'Criar sala' }).click();
 
@@ -72,7 +72,7 @@ test.describe('Home', () => {
     await joinMissingRoom(page);
 
     await expect(page.locator('.mantine-Notification-root').getByText('Erro', { exact: true })).toBeVisible();
-    await expect(page).toHaveURL(/\/#jogar$/);
+    await expect(page).toHaveURL(/\/#play$/);
   });
 
   // BUG conhecido (ver tests/unit/logics/logics.test.tsx): a notificação sai sem a mensagem da API.
@@ -86,7 +86,7 @@ test.describe('Home', () => {
   });
 
   test('alternar entre criar e entrar no formulário', async ({ page }) => {
-    await page.goto('/#jogar');
+    await page.goto('/#play');
     await expect(page.getByLabel('Código da sala')).toHaveCount(0);
 
     await page.getByText('Tenho um código', { exact: true }).click();

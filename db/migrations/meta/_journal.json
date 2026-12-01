@@ -29,6 +29,13 @@
       "when": 1795794067092,
       "tag": "0003_observability",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796094308595,
+      "tag": "0004_drop_observability",
+      "breakpoints": true
     }
   ]
 }

@@ -131,9 +131,9 @@ export function HomeCombos() {
 
   return (
     <section
-      id="maos"
+      id="hands"
       className="felt-surface-deep text-paper"
-      aria-labelledby="maos-titulo"
+      aria-labelledby="hands-title"
     >
       <div
         ref={wrapperRef}
@@ -142,7 +142,7 @@ export function HomeCombos() {
         <div className="sticky top-0 h-dvh home-frame flex flex-col justify-center gap-10 overflow-hidden">
           <div className="flex items-end justify-between gap-10">
             <h2
-              id="maos-titulo"
+              id="hands-title"
               className="font-display font-normal text-[clamp(2.5rem,1.4rem+3.6vw,4.5rem)] leading-[0.95] tracking-[-0.02em]"
             >
               As nove mãos
